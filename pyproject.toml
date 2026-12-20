@@ -13,6 +13,7 @@ authors = [{ name = "the-koroche" }]
 dependencies = [
   "textual>=0.80.0",
   "PyYAML>=6.0",
+  "cryptography>=42.0",
 ]
 
 [project.optional-dependencies]
