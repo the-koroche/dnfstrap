@@ -1,13 +1,15 @@
-from dnfstrap.config import build_config, dump_config
+from pathlib import Path
+import pytest
+from dnfstrap.config import build_config, dump_config, write_credentials
 
 
 def test_storage_and_user_configuration():
     config = build_config(
         disk={"device": "/dev/vda", "identity": "serial-123"},
         partitioning={"mode": "guided", "filesystem": "btrfs",
-                      "encryption": {"enabled": True, "type": "luks2", "password": {"source": "prompt"}},
+                      "encryption": {"enabled": True, "type": "luks2", "password": {"source": "credentials", "key": "encryption_password"}},
                       "lvm": {"enabled": True, "volume_group": "fedora"}},
-        user={"root": {"enabled": False, "password": {"source": "prompt"}},
+        user={"root": {"enabled": False, "password": {"source": "disabled"}},
               "accounts": [{"username": "tester", "groups": ["wheel"], "password": {"source": "prompt"}}]},
     )
     assert config["storage"]["disk"]["device"] == "/dev/vda"
@@ -16,10 +18,25 @@ def test_storage_and_user_configuration():
     assert config["users"]["accounts"][0]["username"] == "tester"
 
 
-def test_secrets_are_prompt_references_not_plaintext():
+def test_secrets_are_references_not_plaintext():
     yaml_text = dump_config(build_config(user={
         "root": {"enabled": True, "password": {"source": "prompt"}},
-        "accounts": [{"username": "tester", "password": {"source": "prompt"}}],
+        "accounts": [{"username": "tester", "password": {"source": "credentials", "key": "user_password"}}],
     }))
-    assert "source: prompt" in yaml_text
+    assert "source: credentials" in yaml_text
     assert "hunter2" not in yaml_text
+
+
+def test_credentials_are_encrypted_and_private(tmp_path: Path):
+    pytest.importorskip("cryptography")
+    destination = tmp_path / "credentials.enc"
+    write_credentials({"user_password": "not-in-cleartext"}, destination, "vault passphrase")
+    payload = destination.read_bytes()
+    assert b"not-in-cleartext" not in payload
+    assert destination.stat().st_mode & 0o777 == 0o600
+
+
+def test_credentials_require_passphrase(tmp_path: Path):
+    pytest.importorskip("cryptography")
+    with pytest.raises(ValueError):
+        write_credentials({"user_password": "secret"}, tmp_path / "credentials.enc", "")
