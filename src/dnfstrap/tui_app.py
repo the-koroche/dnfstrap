@@ -215,11 +215,14 @@ class EditorScreen(ModalScreen[dict[str, Any] | None]):
 
     def disk_fields(self) -> ComposeResult:
         disks = self.values.get("disks", [])
-        selected_disk = self.values.get("disk_device", "")
+        selected_disk = self.values.get("disk_device", Select.BLANK)
         options = [(f'{d["device"]} — {d["model"] or "Unknown"} — {d["size_bytes"] / 1024**3:.1f} GiB', d["device"]) for d in disks]
         options.append(("Use existing root mountpoint", "@mountpoint"))
         yield Label("Target disk", classes="editor-label")
-        yield Select(options, value=selected_disk if selected_disk else Select.BLANK, allow_blank=True, prompt="Select disk", id="disk-device")
+        valid_values = [value for _, value in options]
+        if selected_disk not in valid_values:
+            selected_disk = Select.BLANK
+        yield Select(options, value=selected_disk, allow_blank=True, prompt="Select disk", id="disk-device")
         yield Label("Partitioning mode", classes="editor-label")
         yield Select([("Guided", "guided"), ("Manual", "manual"), ("Use existing mountpoint", "mountpoint")], value=self.values.get("partition_mode", "guided"), allow_blank=False, id="partition-mode")
         yield Label("Partition table", classes="editor-label")
