@@ -106,13 +106,20 @@ class DnfstrapApp(App[None]):
                     yield Select([("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs")], value="btrfs", allow_blank=False, id="filesystem")
                     yield Label("Btrfs compression", classes="field-label")
                     yield Select([("None", "none"), ("zstd", "zstd"), ("lzo", "lzo")], value="zstd", allow_blank=False, id="compression")
+                    yield Label("Btrfs snapshots", classes="field-label")
+                    yield Select([("Disabled", "none"), ("Snapper", "snapper")], value="none", allow_blank=False, id="snapshots")
                     yield Label("Swap", classes="field-label")
                     yield Select([("None", "none"), ("Swap partition", "partition"), ("Swap file", "file")], value="none", allow_blank=False, id="swap")
                     yield Label("Disk encryption", classes="field-label")
                     yield Select([("Disabled", "none"), ("LUKS2", "luks2")], value="none", allow_blank=False, id="encryption")
                     yield Label("Volume management", classes="field-label")
                     yield Select([("No LVM", "none"), ("LVM", "lvm")], value="none", allow_blank=False, id="lvm")
-                    yield Label("Manual partitions — one per line: MOUNTPOINT SIZE FILESYSTEM", classes="field-label")
+                    yield Label("Add a partition to the manual layout", classes="field-label")
+                    yield Input(placeholder="/, /home, /boot/efi", id="partition-mount")
+                    yield Input(placeholder="Size: 1GiB, 40GiB, or rest", id="partition-size")
+                    yield Select([("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs"), ("FAT32 / ESP", "vfat"), ("Swap", "swap")], value="btrfs", allow_blank=False, id="partition-fs")
+                    yield Button("Add partition", id="add-partition")
+                    yield Label("Manual partition list (MOUNTPOINT SIZE FILESYSTEM)", classes="field-label")
                     yield TextArea("# Example (UEFI):\n/boot/efi 1GiB vfat\n/ rest btrfs\n", id="manual-partitions")
                     yield Label("Existing mount root (pre-mounted mode)", classes="field-label")
                     yield Input(value="/mnt/dnfstrap", id="mount-root")
@@ -180,12 +187,51 @@ class DnfstrapApp(App[None]):
 
     def on_button_pressed(self, event: Button.Pressed):
         if event.button.id == "rescan": self.rescan_disks(); self.refresh_preview()
+        elif event.button.id == "add-partition": self.add_manual_partition()
         elif event.button.id == "refresh": self.refresh_preview()
         elif event.button.id == "generate": self.action_generate()
         elif event.button.id == "quit": self.exit()
 
     def on_input_changed(self, event: Input.Changed): self.refresh_preview()
     def on_text_area_changed(self, event: TextArea.Changed): self.refresh_preview()
+
+    def add_manual_partition(self):
+        mount = self.query_one("#partition-mount", Input).value.strip()
+        size = self.query_one("#partition-size", Input).value.strip()
+        fs = value(self.query_one("#partition-fs", Select), "btrfs")
+        if not mount or not size:
+            self.notify("Enter both a mountpoint and a size.", severity="warning")
+            return
+        line = f"{mount} {size} {fs}"
+        editor = self.query_one("#manual-partitions", TextArea)
+        existing = [line.strip() for line in editor.text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        try:
+            parse_manual_partitions("\\n".join(existing + [line]))
+        except ValueError as exc:
+            # Incomplete layouts are allowed while editing; validate each new row independently.
+            if "must include a root" not in str(exc):
+                self.notify(str(exc), title="Invalid partition", severity="error")
+                return
+            candidate = line.split()
+            if len(candidate) != 3 or not candidate[0].startswith("/") or ".." in candidate[0].split("/"):
+                self.notify("Invalid mountpoint or partition row.", title="Invalid partition", severity="error")
+                return
+            if candidate[1].lower() != "rest" and not candidate[1].lower().endswith(("gib", "mib")):
+                self.notify("Size must use GiB, MiB, or rest.", title="Invalid partition", severity="error")
+                return
+            if candidate[2] not in {"ext4", "btrfs", "xfs", "vfat", "swap"}:
+                self.notify("Unsupported filesystem.", title="Invalid partition", severity="error")
+                return
+            if any(row.split()[0] == candidate[0] for row in existing):
+                self.notify("That mountpoint already exists.", title="Invalid partition", severity="error")
+                return
+            if candidate[1].lower() == "rest" and any(row.split()[1].lower() == "rest" for row in existing):
+                self.notify("Only one partition may consume the remaining space.", title="Invalid partition", severity="error")
+                return
+        editor.text = editor.text.rstrip() + "\\n" + line + "\\n"
+        self.query_one("#partition-mount", Input).value = ""
+        self.query_one("#partition-size", Input).value = ""
+        self.notify(f"Added {line}", title="Manual layout")
     def on_select_changed(self, event: Select.Changed): self.refresh_preview()
 
     def collect_config(self) -> dict[str, Any]:
@@ -211,6 +257,7 @@ class DnfstrapApp(App[None]):
                 "layout": value(self.query_one("#layout", Select), "efi-root"),
                 "filesystem": value(self.query_one("#filesystem", Select), "btrfs"),
                 "compression": value(self.query_one("#compression", Select), "zstd"),
+                "snapshots": value(self.query_one("#snapshots", Select), "none"),
                 "swap": value(self.query_one("#swap", Select), "none"),
                 "encryption": {"enabled": enc, "type": "luks2", "password": {"source": "credentials", "key": "encryption_password"} if enc else {"source": "prompt"}},
                 "lvm": {"enabled": lvm, "volume_group": "fedora"},
