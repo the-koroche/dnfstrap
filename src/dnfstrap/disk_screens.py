@@ -29,6 +29,16 @@ def _parse_size_bytes(value: str) -> int:
     return 0
 
 
+def _normalize_flags(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [flag.strip() for flag in value.split(",") if flag.strip()]
+    if isinstance(value, (list, tuple, set)):
+        return [str(flag).strip() for flag in value if str(flag).strip()]
+    return []
+
+
 class ChoiceScreen(ModalScreen[str | None]):
     CSS = """
     ChoiceScreen { align: center middle; }
@@ -110,7 +120,7 @@ class PartitionEditorScreen(ModalScreen[dict[str, Any] | None]):
             self.notify("Partition size is required.", severity="error")
             return
         mount = self.query_one("#mountpoint", Input).value.strip() or "none"
-        flags = self.query_one("#flags", Input).value.strip()
+        flags = _normalize_flags(self.query_one("#flags", Input).value)
         self.dismiss({
             "mountpoint": mount,
             "size": size,
@@ -140,7 +150,7 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
             if "size" not in part and part.get("size_bytes"):
                 part["size"] = _size(int(part["size_bytes"]))
             part["filesystem"] = part.get("filesystem") or "unknown"
-            part["flags"] = part.get("flags") or []
+            part["flags"] = _normalize_flags(part.get("flags"))
             self.partitions.append(part)
         self.selected = 0
 
@@ -174,7 +184,8 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
                 yield Button("Edit selected", id="edit")
                 yield Button("Delete selected", id="delete")
                 yield Button("Toggle format", id="format")
-                yield Button("Done", id="done")
+                yield Button("Back to disk selection", id="back-disk")
+                yield Button("Done", id="done", variant="primary")
 
     def on_mount(self) -> None:
         self.run_worker(self.refresh_rows())
@@ -277,7 +288,8 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
         if action in ("edit", "filesystem"):
             self.open_partition_editor(index)
         elif action == "format":
-            flags = self.partitions[index].setdefault("flags", [])
+            flags = _normalize_flags(self.partitions[index].get("flags"))
+            self.partitions[index]["flags"] = flags
             if "format" in flags:
                 flags.remove("format")
                 if "noformat" not in flags:
@@ -294,7 +306,9 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         index = self._selected_partition_index()
-        if event.button.id == "done":
+        if event.button.id == "back-disk":
+            self.dismiss({"_action": "reselect_disk"})
+        elif event.button.id == "done":
             self.dismiss({"partitions": self.partitions})
         elif event.button.id == "add":
             self.open_partition_editor(None)
@@ -451,9 +465,13 @@ class DiskConfigurationScreen(ModalScreen[dict[str, Any] | None]):
         self.query_one("#disk-config-preview", Static).update(self.preview())
 
     def manual_layout_selected(self, result: dict[str, Any] | None) -> None:
-        if result is not None:
-            self.values["partition_entries"] = result["partitions"]
-            self.query_one("#disk-config-preview", Static).update(self.preview())
+        if result is None:
+            return
+        if result.get("_action") == "reselect_disk":
+            self.choose_disk("manual")
+            return
+        self.values["partition_entries"] = result["partitions"]
+        self.query_one("#disk-config-preview", Static).update(self.preview())
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel":
