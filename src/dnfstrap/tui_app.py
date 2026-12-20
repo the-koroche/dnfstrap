@@ -21,6 +21,7 @@ from textual.widgets import (
 
 from .config import build_config, dump_config, write_config
 from .disk_screens import DiskConfigurationScreen
+from .settings_screens import SettingsMenuScreen
 
 
 def discover_disks() -> list[dict[str, Any]]:
@@ -413,9 +414,8 @@ class DnfstrapApp(App[None]):
                 callback=lambda result: self.on_editor_result("disk", result),
             )
             return
-        values["disks"] = self.disks
         self.push_screen(
-            EditorScreen(key, label, description, values),
+            SettingsMenuScreen(key, label, description, values),
             callback=lambda result, selected_key=key: self.on_editor_result(selected_key, result),
         )
 
@@ -458,7 +458,11 @@ class DnfstrapApp(App[None]):
 
     def collect_config(self) -> dict[str, Any]:
         def get(key: str, index: int, default: str) -> str:
-            return str(self.settings.get(key, {}).get(str(index), default))
+            data = self.settings.get(key, {})
+            value = data.get(str(index), default)
+            if isinstance(value, list):
+                return "\\n".join(str(item) for item in value)
+            return str(value)
 
         disk = self.settings.get("disk", {})
         disk_device = disk.get("disk_device", "")
@@ -533,6 +537,8 @@ class DnfstrapApp(App[None]):
                 "address": get("network", 2, ""),
                 "gateway": get("network", 3, ""),
                 "dns": get("network", 4, ""),
+                "backend": self.settings.get("network", {}).get("backend", "NetworkManager"),
+                "wifi_ssid": self.settings.get("network", {}).get("wifi_ssid", ""),
             },
             time_sync=get("ntp", 0, "true") == "true",
             package_options={
@@ -550,6 +556,26 @@ class DnfstrapApp(App[None]):
                 "kernels": [x.strip() for x in get("kernels", 0, "kernel\nkernel-core\nkernel-modules").splitlines() if x.strip()],
                 "firmware": [x.strip() for x in get("firmware", 0, "").splitlines() if x.strip()],
                 "repositories": self.settings.get("repositories", {}),
+                "dnf_color": get("dnf", 4, "true") == "true",
+                "dnf_metadata_timer": get("dnf", 5, "86400"),
+                "dnf_clean_requirements": get("dnf", 6, "true") == "true",
+                "root_password_mode": self.settings.get("authentication", {}).get("root_password", "disabled"),
+                "sudo_wheel": self.settings.get("authentication", {}).get("sudo", "true") == "true",
+                "ssh_keys": self.settings.get("authentication", {}).get("ssh_keys", ""),
+                "graphics_driver": self.settings.get("profile", {}).get("graphics", "auto"),
+                "greeter": self.settings.get("profile", {}).get("greeter", "gdm"),
+                "ssh_server": self.settings.get("applications", {}).get("ssh_server", "false") == "true",
+                "virtualization": self.settings.get("applications", {}).get("virtualization", "false") == "true",
+                "fonts": self.settings.get("applications", {}).get("fonts", ""),
+                "network_backend": self.settings.get("network", {}).get("backend", "NetworkManager"),
+                "wifi_ssid": self.settings.get("network", {}).get("wifi_ssid", ""),
+                "locale_encoding": self.settings.get("locales", {}).get("encoding", "UTF-8"),
+                "console_font": self.settings.get("locales", {}).get("console_font", "default"),
+                "third_party_repositories": self.settings.get("repositories", {}).get("third_party", []),
+                "testing_repositories": self.settings.get("repositories", {}).get("testing", "false") == "true",
+                "custom_mirrors": self.settings.get("repositories", {}).get("custom_mirrors", ""),
+                "custom_repositories": self.settings.get("repositories", {}).get("custom_repositories", ""),
+                "repository_gpg_check": self.settings.get("repositories", {}).get("gpg_check", "true") == "true",
             },
         )
 
