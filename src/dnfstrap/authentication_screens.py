@@ -205,10 +205,11 @@ class UserManagementScreen(ModalScreen[dict[str, Any] | None]):
 
     def refresh_users(self) -> None:
         listing = self.query_one("#users-list", ListView)
-        for index, user in enumerate(self.users):
+        listing.clear()
+        for user in self.users:
             status = "sudo" if user.get("sudo") else "regular"
             groups = ", ".join(user.get("groups", [])) or "no extra groups"
-            listing.children[index].query_one(Label).update(f"{user['username']}  [{status}]  ({groups})")
+            listing.append(ListItem(Label(f"{user['username']}  [{status}]  ({groups})")))
 
     def selected_user(self) -> dict[str, Any] | None:
         listing = self.query_one("#users-list", ListView)
@@ -249,7 +250,6 @@ class UserManagementScreen(ModalScreen[dict[str, Any] | None]):
         elif action == "delete":
             self.users = [entry for entry in self.users if entry["username"] != username]
             self.credentials.pop(key, None)
-            self.query_one("#users-list", ListView).clear()
             self.refresh_users()
 
     def add_user_details(self, details: dict[str, Any] | None) -> None:
@@ -269,10 +269,8 @@ class UserManagementScreen(ModalScreen[dict[str, Any] | None]):
             return
         self.users.append(details)
         self.credentials[f"user:{details['username']}"] = password
-        listing = self.query_one("#users-list", ListView)
-        listing.append(ListItem(Label("")))
         self.refresh_users()
-        listing.index = len(self.users) - 1
+        self.query_one("#users-list", ListView).index = len(self.users) - 1
 
 
 class U2FSetupScreen(ModalScreen[dict[str, Any] | None]):
