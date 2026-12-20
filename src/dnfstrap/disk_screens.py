@@ -159,11 +159,12 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
                 yield Button("Done", id="done")
 
     def on_mount(self) -> None:
-        self.refresh_rows()
+        self.run_worker(self.run_worker(self.refresh_rows()))
 
-    def refresh_rows(self) -> None:
+    async def refresh_rows(self) -> None:
         listing = self.query_one("#segment-list", ListView)
-        listing.clear()
+        await listing.clear()
+        items = []
         for row in self._rows():
             if row["kind"] == "free":
                 label = f"FREE SPACE    {row['size']}"
@@ -171,9 +172,10 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
                 flags = ",".join(row.get("flags", [])) or "—"
                 label = (f"{row.get('device', 'new')}    {row.get('mountpoint', 'none')}    "
                          f"{row.get('size', 'existing')}    {row.get('filesystem', 'unknown')}    {flags}")
-            listing.append(ListItem(Label(label)))
-        if self.partitions:
-            listing.index = min(self.selected, len(self.partitions) - 1)
+            items.append(ListItem(Label(label)))
+        await listing.extend(items)
+        if items:
+            listing.index = min(self.selected, len(items) - 1)
         self.update_info()
 
     def update_info(self) -> None:
@@ -229,7 +231,7 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
             result["device"] = device
             self.partitions[index] = result
             self.selected = index
-        self.refresh_rows()
+        self.run_worker(self.refresh_rows())
 
     def open_partition_actions(self) -> None:
         index = self._selected_partition_index()
@@ -261,11 +263,11 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
                 flags = [flag for flag in flags if flag != "noformat"]
                 flags.append("format")
                 self.partitions[index]["flags"] = flags
-            self.refresh_rows()
+            self.run_worker(self.refresh_rows())
         elif action == "delete":
             self.partitions.pop(index)
             self.selected = max(0, index - 1)
-            self.refresh_rows()
+            self.run_worker(self.refresh_rows())
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         index = self._selected_partition_index()
@@ -278,7 +280,7 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
         elif event.button.id == "delete" and index is not None:
             self.partitions.pop(index)
             self.selected = max(0, index - 1)
-            self.refresh_rows()
+            self.run_worker(self.refresh_rows())
         elif event.button.id == "format" and index is not None:
             self.apply_partition_action(index, "format")
 
