@@ -20,7 +20,7 @@ SECTIONS: dict[str, list[dict[str, Any]]] = {
     ],
     "locales": [
         {"id": "keymap", "label": "Keyboard layout", "kind": "input", "default": "us", "legacy_index": 1},
-        {"id": "locale", "label": "Locale language", "kind": "select", "choices": [("English (US)", "en_US"), ("English (UK)", "en_GB"), ("Russian", "ru_RU"), ("German", "de_DE"), ("French", "fr_FR"), ("Cyprus Greek", "el_CY")], "default": "en_US.UTF-8", "legacy_index": 0},
+        {"id": "locale", "label": "Locale language", "kind": "select", "choices": [("English (US)", "en_US.UTF-8"), ("English (UK)", "en_GB.UTF-8"), ("Russian", "ru_RU.UTF-8"), ("German", "de_DE.UTF-8"), ("French", "fr_FR.UTF-8"), ("Cyprus Greek", "el_CY.UTF-8")], "default": "en_US.UTF-8", "legacy_index": 0},
         {"id": "encoding", "label": "Locale encoding", "kind": "select", "choices": [("UTF-8", "UTF-8"), ("ISO-8859-1", "ISO-8859-1")], "default": "UTF-8"},
         {"id": "console_font", "label": "Console font", "kind": "input", "default": "default"},
     ],
