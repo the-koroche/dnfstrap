@@ -73,8 +73,8 @@ def parse_manual_partitions(text: str) -> list[dict[str, Any]]:
             raise ValueError(f"Line {number}: invalid or duplicate device")
         if (mount != "none" and (not mount.startswith("/") or ".." in mount.split("/"))) or (mount in mounts and mount != "none"):
             raise ValueError(f"Line {number}: invalid or duplicate mountpoint")
-        if size.lower() not in {"existing", "rest"} and not size.lower().endswith(("gib", "mib")):
-            raise ValueError(f"Line {number}: size must be GiB, MiB, rest, or existing")
+        if size.lower() not in {"existing", "rest"} and not size.lower().endswith(("kib", "mib", "gib", "tib")):
+            raise ValueError(f"Line {number}: size must use KiB, MiB, GiB, TiB, rest, or existing")
         if fs not in {"ext4", "btrfs", "xfs", "vfat", "swap", "ntfs", "exfat", "unknown"}:
             raise ValueError(f"Line {number}: unsupported filesystem")
         if not set(flags).issubset({"esp", "boot", "format", "noformat"}):
