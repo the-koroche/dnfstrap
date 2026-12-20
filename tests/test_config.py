@@ -1,6 +1,6 @@
 from pathlib import Path
 import pytest
-from dnfstrap.config import build_config, dump_config, write_credentials
+from dnfstrap.config import build_config, dump_config, read_credentials, write_credentials
 
 
 def test_storage_and_user_configuration():
@@ -27,13 +27,23 @@ def test_secrets_are_references_not_plaintext():
     assert "hunter2" not in yaml_text
 
 
-def test_credentials_are_encrypted_and_private(tmp_path: Path):
+def test_credentials_round_trip_and_private_permissions(tmp_path: Path):
     pytest.importorskip("cryptography")
     destination = tmp_path / "credentials.enc"
-    write_credentials({"user_password": "not-in-cleartext"}, destination, "vault passphrase")
+    secrets = {"user_password": "not-in-cleartext", "encryption_password": "disk secret"}
+    write_credentials(secrets, destination, "vault passphrase")
     payload = destination.read_bytes()
     assert b"not-in-cleartext" not in payload
     assert destination.stat().st_mode & 0o777 == 0o600
+    assert read_credentials(destination, "vault passphrase") == secrets
+
+
+def test_credentials_reject_wrong_passphrase(tmp_path: Path):
+    pytest.importorskip("cryptography")
+    destination = tmp_path / "credentials.enc"
+    write_credentials({"user_password": "secret"}, destination, "correct")
+    with pytest.raises(ValueError, match="Incorrect credentials"):
+        read_credentials(destination, "incorrect")
 
 
 def test_credentials_require_passphrase(tmp_path: Path):
