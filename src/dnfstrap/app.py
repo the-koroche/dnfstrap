@@ -55,7 +55,7 @@ def parse_manual_partitions(text: str) -> list[dict[str, str]]:
         flags = parts[4].split(",") if len(parts) == 5 else []
         if not (device.startswith("/dev/") or device == "new") or device in devices:
             raise ValueError(f"Line {number}: invalid or duplicate device")
-        if not mount.startswith("/") or ".." in mount.split("/") or (mount in mounts and mount != "none"):
+        if (mount != "none" and (not mount.startswith("/") or ".." in mount.split("/"))) or (mount in mounts and mount != "none"):
             raise ValueError(f"Line {number}: invalid or duplicate mountpoint")
         if size.lower() != "existing" and size.lower() != "rest" and not size.lower().endswith(("gib", "mib")):
             raise ValueError(f"Line {number}: size must be GiB, MiB, rest, or existing")
@@ -209,6 +209,8 @@ class DnfstrapApp(App[None]):
                     yield Select([("Enabled", "enabled"), ("Disabled", "disabled")], value="enabled", allow_blank=False, id="fs-utils")
                     yield Label("parted", classes="field-label")
                     yield Select([("Enabled", "enabled"), ("Disabled", "disabled")], value="enabled", allow_blank=False, id="parted")
+                    yield Label("Disk utilities (one package per line)", classes="field-label")
+                    yield TextArea("btrfs-progs\\ne2fsprogs\\nxfsprogs\\ndosfstools\\ngdisk\\nparted\\n", id="disk-utils")
                     yield Label("Additional packages (one per line)", classes="field-label")
                     yield TextArea("vim\ngit\ncurl\n", show_line_numbers=True, id="packages")
             with TabPane("Time", id="time"):
@@ -266,11 +268,29 @@ class DnfstrapApp(App[None]):
     def on_select_changed(self, event: Select.Changed):
         if event.select.id == "installer-language" and not self.locale_applied:
             self.sync_locale()
+        elif event.select.id == "disk":
+            self.load_existing_disk_partitions()
         elif event.select.id == "partition-select":
             self.load_partition()
         elif event.select.id == "account-select":
             self.load_account()
         self.refresh_preview()
+
+    def load_existing_disk_partitions(self):
+        selected = value(self.query_one("#disk", Select), "")
+        disk = next((d for d in self.disks if d["device"] == selected), None)
+        if not disk:
+            return
+        rows = []
+        for part in disk["partitions"]:
+            mounts = [m for m in part.get("mountpoints", []) if m]
+            mount = mounts[0] if mounts else "none"
+            fs = part.get("filesystem") or "ext4"
+            if fs not in {"ext4", "btrfs", "xfs", "vfat", "swap", "ntfs", "exfat"}:
+                fs = "ext4"
+            rows.append(f'{part["device"]} {mount} existing {fs} noformat')
+        self.set_partition_rows(rows)
+        self.notify(f"Loaded {len(rows)} existing partition(s) for editing.", title="Read-only partition scan")
 
     def sync_locale(self):
         lang = value(self.query_one("#installer-language", Select), "en")
@@ -418,6 +438,7 @@ class DnfstrapApp(App[None]):
                 "cups": value(self.query_one("#cups", Select), "disabled") == "enabled",
                 "filesystem_utilities": value(self.query_one("#fs-utils", Select), "enabled") == "enabled",
                 "parted": value(self.query_one("#parted", Select), "enabled") == "enabled",
+                "disk_utilities": [p.strip() for p in self.query_one("#disk-utils", TextArea).text.splitlines() if p.strip()],
             })
 
     def refresh_preview(self):
@@ -431,7 +452,7 @@ class DnfstrapApp(App[None]):
             if mode != "mountpoint" and not config["storage"]["disk"]["device"]: raise ValueError("Select a target disk.")
             if mode == "mountpoint" and not config["storage"]["partitioning"]["mount_root"]: raise ValueError("Enter the root mountpoint.")
             if not self.accounts: raise ValueError("Add at least one user account.")
-            secrets = dict(self.account_secrets)
+            secrets = {"account:" + username: password for username, password in self.account_secrets.items()}
             root_enabled = config["users"]["root"]["enabled"]
             root_pw = self.query_one("#root-password", Input).value
             root_confirm = self.query_one("#root-password-confirm", Input).value
