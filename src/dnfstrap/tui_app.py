@@ -19,7 +19,8 @@ from textual.widgets import (
     Static, TextArea,
 )
 
-from .config import build_config, dump_config, write_config
+from .config import build_config, dump_config, write_config, write_credentials
+from .authentication_screens import AuthenticationMenuScreen, PasswordEntryScreen
 from .disk_screens import DiskConfigurationScreen
 from .settings_screens import SECTIONS, SettingsMenuScreen
 
@@ -320,6 +321,7 @@ class DnfstrapApp(App[None]):
         self.disks: list[dict[str, Any]] = []
         self.settings: dict[str, dict[str, Any]] = {}
         self.credentials: dict[str, str] = {}
+        self.credentials_file: str | None = None
         self._menu = MENU
 
     def compose(self) -> ComposeResult:
@@ -377,8 +379,18 @@ class DnfstrapApp(App[None]):
             mode = data.get("partition_mode", "guided")
             return f"Target: {device}\nMode: {mode}\nFilesystem: {data.get('filesystem', 'btrfs')}\nEncryption: {data.get('encryption', 'none')}\n\nDisk operations are not executed."
         if key == "authentication":
-            users = data.get("users", data.get("0", ""))
-            return users or "No regular users configured"
+            users = data.get("users", [])
+            lines = [
+                f"Root account: {'enabled' if data.get('root_enabled') else 'locked'}",
+                f"Regular users: {len(users)}",
+            ]
+            lines.extend(
+                f"  {user.get('username')} — {'sudo' if user.get('sudo') else 'regular'}"
+                for user in users
+            )
+            u2f = data.get("u2f", {})
+            lines.append(f"U2F: {'configured' if u2f.get('enabled') else 'disabled'}")
+            return "\\n".join(lines)
         if key in SECTIONS:
             lines = []
             for option in SECTIONS[key]:
@@ -430,6 +442,12 @@ class DnfstrapApp(App[None]):
             self.notify("Installation backend is not implemented; no system changes were made.", title="Preview only", severity="warning")
             return
         values = dict(self.settings.get(key, {}))
+        if key == "authentication":
+            self.push_screen(
+                AuthenticationMenuScreen(values, self.credentials),
+                callback=self.on_authentication_result,
+            )
+            return
         if key == "disk":
             self.push_screen(
                 DiskConfigurationScreen(values, self.disks),
@@ -469,7 +487,37 @@ class DnfstrapApp(App[None]):
         current = self.query_one("#menu", ListView).index
         self.update_detail(current if current is not None else 0)
 
+    def on_authentication_result(self, result: dict[str, Any] | None) -> None:
+        if result is None:
+            return
+        self.settings["authentication"] = result["settings"]
+        self.credentials = result["credentials"]
+        self.refresh_menu_labels()
+        current = self.query_one("#menu", ListView).index
+        self.update_detail(current if current is not None else 0)
+
     def action_save_config(self) -> None:
+        if self.credentials:
+            self.push_screen(
+                PasswordEntryScreen("Credentials vault encryption passphrase", minimum_length=12),
+                callback=self.save_credentials_and_config,
+            )
+            return
+        self.save_config_files()
+
+    def save_credentials_and_config(self, passphrase: str | None) -> None:
+        if passphrase is None:
+            self.notify("Save cancelled; credentials were not written.", severity="warning")
+            return
+        try:
+            vault = Path.cwd() / "dnfstrap.credentials"
+            write_credentials(self.credentials, vault, passphrase)
+            self.credentials_file = vault.name
+            self.save_config_files()
+        except (ValueError, OSError, ImportError) as exc:
+            self.notify(str(exc), title="Cannot save credentials", severity="error")
+
+    def save_config_files(self) -> None:
         try:
             config = self.collect_config()
             destination = Path.cwd() / "dnfstrap.yaml"
@@ -495,21 +543,26 @@ class DnfstrapApp(App[None]):
         if disk_device == "@mountpoint":
             mode = "mountpoint"
         partitions = parse_manual_partitions(disk.get("partitions", "")) if mode == "manual" else []
-        users_raw = get("authentication", 0, "")
+        auth = self.settings.get("authentication", {})
         accounts = []
-        for line in users_raw.splitlines():
-            if not line.strip():
-                continue
-            parts = [part.strip() for part in line.split("|")]
-            if not parts[0]:
-                continue
+        for account in auth.get("users", []):
+            username = account["username"]
+            credential_key = f"user:{username}"
             accounts.append({
-                "username": parts[0],
-                "full_name": parts[1] if len(parts) > 1 and parts[1] else None,
-                "groups": [g.strip() for g in parts[2].split(",") if g.strip()] if len(parts) > 2 else ["wheel"],
-                "password": {"source": "prompt"},
+                "username": username,
+                "groups": list(account.get("groups", [])),
+                "sudo": bool(account.get("sudo", False)),
+                "password": {
+                    "source": "vault" if credential_key in self.credentials else "prompt",
+                    **({"key": credential_key} if credential_key in self.credentials else {}),
+                },
             })
-        root_enabled = get("authentication", 1, "locked") == "enabled"
+        root_enabled = bool(auth.get("root_enabled", False))
+        root_password = {
+            "source": "vault" if "root_password" in self.credentials else ("prompt" if root_enabled else "disabled")
+        }
+        if "root_password" in self.credentials:
+            root_password["key"] = "root_password"
         hostname = get("hostname", 0, "fedora").strip() or "fedora"
         lang = get("language", 0, "en")
         locale = get("locales", 0, "en_US.UTF-8")
@@ -555,8 +608,10 @@ class DnfstrapApp(App[None]):
                 "plymouth": self.settings.get("boot", {}).get("plymouth", "false") == "true",
             },
             user={
-                "root": {"enabled": root_enabled, "password": {"source": "prompt" if root_enabled else "disabled"}},
+                "root": {"enabled": root_enabled, "password": root_password},
                 "accounts": accounts,
+                "credentials_file": self.credentials_file or ("dnfstrap.credentials" if self.credentials else None),
+                "u2f": auth.get("u2f", {"enabled": False}),
             },
             network={
                 "hostname": hostname,
