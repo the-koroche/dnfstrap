@@ -128,8 +128,18 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
 
     def _rows(self) -> list[dict[str, Any]]:
         rows = []
-        for part in self.partitions:
-            rows.append({"kind": "partition", **part})
+        used_bytes = 0
+        for index, part in enumerate(self.partitions):
+            rows.append({"kind": "partition", "partition_index": index, **part})
+            used_bytes += int(part.get("size_bytes") or 0)
+        # Existing partition offsets are not modified or inferred. Until a full
+        # geometry model is added, expose the unallocated capacity as one
+        # aggregate free-space entry rather than pretending to know its location.
+        free_bytes = max(0, int(self.disk.get("size_bytes", 0)) - used_bytes)
+        if free_bytes:
+            rows.append({"kind": "free", "device": "new", "mountpoint": "none",
+                         "size": _size(free_bytes), "size_bytes": free_bytes,
+                         "filesystem": "unknown", "flags": []})
         if not rows:
             rows.append({"kind": "free", "device": "new", "mountpoint": "none",
                          "size": _size(self.disk.get("size_bytes", 0)), "filesystem": "unknown", "flags": []})
@@ -184,17 +194,24 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
     def _selected_index(self) -> int:
         return self.query_one("#segment-list", ListView).index or 0
 
+    def _selected_partition_index(self) -> int | None:
+        rows = self._rows()
+        row_index = self._selected_index()
+        if row_index >= len(rows) or rows[row_index]["kind"] == "free":
+            return None
+        return int(rows[row_index]["partition_index"])
+
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         if event.list_view.id != "segment-list":
             return
         row = self._rows()[self._selected_index()]
         if row["kind"] == "free":
-            self.open_partition_editor(None)
+            self.open_partition_editor(None, {"size": row.get("size", "rest"), "mountpoint": "none", "filesystem": "btrfs", "flags": "format"})
         else:
             self.open_partition_actions()
 
-    def open_partition_editor(self, index: int | None) -> None:
-        current = self.partitions[index] if index is not None else None
+    def open_partition_editor(self, index: int | None, initial: dict[str, Any] | None = None) -> None:
+        current = self.partitions[index] if index is not None else initial
         self.app.push_screen(
             PartitionEditorScreen("Create partition" if current is None else "Edit partition", current),
             callback=lambda result, idx=index: self.apply_partition_edit(idx, result),
@@ -215,7 +232,9 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
         self.refresh_rows()
 
     def open_partition_actions(self) -> None:
-        index = self._selected_index()
+        index = self._selected_partition_index()
+        if index is None:
+            return
         self.app.push_screen(
             ChoiceScreen("Partition actions", [
                 ("Assign / change mountpoint", "edit"),
@@ -249,18 +268,18 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
             self.refresh_rows()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        index = self._selected_index()
+        index = self._selected_partition_index()
         if event.button.id == "done":
             self.dismiss({"partitions": self.partitions})
         elif event.button.id == "add":
             self.open_partition_editor(None)
-        elif event.button.id == "edit" and index < len(self.partitions):
+        elif event.button.id == "edit" and index is not None:
             self.open_partition_editor(index)
-        elif event.button.id == "delete" and index < len(self.partitions):
+        elif event.button.id == "delete" and index is not None:
             self.partitions.pop(index)
             self.selected = max(0, index - 1)
             self.refresh_rows()
-        elif event.button.id == "format" and index < len(self.partitions):
+        elif event.button.id == "format" and index is not None:
             self.apply_partition_action(index, "format")
 
 
