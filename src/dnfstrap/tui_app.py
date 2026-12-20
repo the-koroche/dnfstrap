@@ -215,13 +215,13 @@ class EditorScreen(ModalScreen[dict[str, Any] | None]):
 
     def disk_fields(self) -> ComposeResult:
         disks = self.values.get("disks", [])
-        selected_disk = self.values.get("disk_device", Select.BLANK)
+        selected_disk = self.values.get("disk_device", Select.NULL)
         options = [(f'{d["device"]} — {d["model"] or "Unknown"} — {d["size_bytes"] / 1024**3:.1f} GiB', d["device"]) for d in disks]
         options.append(("Use existing root mountpoint", "@mountpoint"))
         yield Label("Target disk", classes="editor-label")
         valid_values = [value for _, value in options]
         if selected_disk not in valid_values:
-            selected_disk = Select.BLANK
+            selected_disk = Select.NULL
         yield Select(options, value=selected_disk, allow_blank=True, prompt="Select disk", id="disk-device")
         yield Label("Partitioning mode", classes="editor-label")
         yield Select([("Guided", "guided"), ("Manual", "manual"), ("Use existing mountpoint", "mountpoint")], value=self.values.get("partition_mode", "guided"), allow_blank=False, id="partition-mode")
@@ -440,7 +440,7 @@ class DnfstrapApp(App[None]):
 
         disk = self.settings.get("disk", {})
         disk_device = disk.get("disk_device", "")
-        if disk_device is Select.BLANK or disk_device is None:
+        if disk_device is Select.NULL or disk_device is None:
             disk_device = ""
         selected_disk = next((item for item in self.disks if item["device"] == disk_device), None)
         mode = disk.get("partition_mode", "guided")
