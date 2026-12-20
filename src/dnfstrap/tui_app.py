@@ -250,31 +250,31 @@ class EditorScreen(Screen[dict[str, Any] | None]):
             return
         result: dict[str, Any] = {}
         try:
-        if self.key == "disk":
-            result = {
-                "disk_device": self.query_one("#disk-device", Select).value,
-                "partition_mode": self.query_one("#partition-mode", Select).value,
-                "partition_table": self.query_one("#partition-table", Select).value,
-                "layout": self.query_one("#layout", Select).value,
-                "filesystem": self.query_one("#filesystem", Select).value,
-                "compression": self.query_one("#compression", Select).value,
-                "snapshots": self.query_one("#snapshots", Select).value,
-                "encryption": self.query_one("#encryption", Select).value,
-                "lvm": self.query_one("#lvm", Select).value,
-                "mount_root": self.query_one("#mount-root", Input).value.strip(),
-                "partitions": self.query_one("#partitions", TextArea).text,
-            }
-            if result["partition_mode"] == "manual":
-                parse_manual_partitions(result["partitions"])
-        else:
-            for index, (label, kind, options, default) in enumerate(FIELD_SPECS.get(self.key, [])):
-                widget_id = f"field-{index}"
-                if kind == "select":
-                    result[str(index)] = str(self.query_one(f"#{widget_id}", Select).value)
-                elif kind == "textarea":
-                    result[str(index)] = self.query_one(f"#{widget_id}", TextArea).text
-                else:
-                    result[str(index)] = self.query_one(f"#{widget_id}", Input).value
+            if self.key == "disk":
+                result = {
+                    "disk_device": self.query_one("#disk-device", Select).value,
+                    "partition_mode": self.query_one("#partition-mode", Select).value,
+                    "partition_table": self.query_one("#partition-table", Select).value,
+                    "layout": self.query_one("#layout", Select).value,
+                    "filesystem": self.query_one("#filesystem", Select).value,
+                    "compression": self.query_one("#compression", Select).value,
+                    "snapshots": self.query_one("#snapshots", Select).value,
+                    "encryption": self.query_one("#encryption", Select).value,
+                    "lvm": self.query_one("#lvm", Select).value,
+                    "mount_root": self.query_one("#mount-root", Input).value.strip(),
+                    "partitions": self.query_one("#partitions", TextArea).text,
+                }
+                if result["partition_mode"] == "manual":
+                    parse_manual_partitions(result["partitions"])
+            else:
+                for index, (label, kind, options, default) in enumerate(FIELD_SPECS.get(self.key, [])):
+                    widget_id = f"field-{index}"
+                    if kind == "select":
+                        result[str(index)] = str(self.query_one(f"#{widget_id}", Select).value)
+                    elif kind == "textarea":
+                        result[str(index)] = self.query_one(f"#{widget_id}", TextArea).text
+                    else:
+                        result[str(index)] = self.query_one(f"#{widget_id}", Input).value
         except (ValueError, LookupError) as exc:
             self.notify(str(exc), title="Invalid configuration", severity="error")
             return
