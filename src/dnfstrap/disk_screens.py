@@ -242,7 +242,8 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
             return
         if index is None:
             result["device"] = "new"
-            result["size_bytes"] = _parse_size_bytes(result["size"])
+            parsed_size = _parse_size_bytes(result["size"])
+            result["size_bytes"] = parsed_size or int((initial or {}).get("size_bytes") or 0)
             self.partitions.append(result)
             self.selected = len(self.partitions) - 1
         else:
