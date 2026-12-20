@@ -432,7 +432,7 @@ class DnfstrapApp(App[None]):
                   "accounts": self.accounts},
             network={"hostname": self.query_one("#hostname", Input).value.strip(),
                      "mode": value(self.query_one("#network-mode", Select), "dhcp")},
-            time_sync=value(self.query_one("#ntp", Select), True),
+            time_sync=self.query_one("#ntp", Select).value is True,
             package_options={
                 "dnf": True, "network_utilities": value(self.query_one("#network-utils", Select), "enabled") == "enabled",
                 "cups": value(self.query_one("#cups", Select), "disabled") == "enabled",
