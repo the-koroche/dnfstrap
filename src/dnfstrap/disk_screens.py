@@ -159,7 +159,7 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
                 yield Button("Done", id="done")
 
     def on_mount(self) -> None:
-        self.run_worker(self.run_worker(self.refresh_rows()))
+        self.run_worker(self.refresh_rows())
 
     async def refresh_rows(self) -> None:
         listing = self.query_one("#segment-list", ListView)
