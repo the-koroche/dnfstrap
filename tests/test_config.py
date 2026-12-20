@@ -50,3 +50,24 @@ def test_credentials_require_passphrase(tmp_path: Path):
     pytest.importorskip("cryptography")
     with pytest.raises(ValueError):
         write_credentials({"user_password": "secret"}, tmp_path / "credentials.enc", "")
+
+
+def test_v2_installer_language_is_separate_from_system_locale():
+    config = build_config(installer_language="ru", locale="ru_RU.UTF-8", time_sync=False)
+    assert config["version"] == 2
+    assert config["installer"]["language"] == "ru"
+    assert config["system"]["locale"] == "ru_RU.UTF-8"
+    assert config["system"]["time_sync"] is False
+    assert config["packages"]["manager"] == "dnf"
+
+
+def test_multicount_account_configuration():
+    accounts = [
+        {"username": "alice", "groups": ["wheel"], "password": {"source": "prompt"}},
+        {"username": "bob", "groups": ["audio"], "password": {"source": "credentials", "key": "account:bob"}},
+    ]
+    config = build_config(user={
+        "root": {"enabled": False, "password": {"source": "disabled"}},
+        "accounts": accounts,
+    })
+    assert [a["username"] for a in config["users"]["accounts"]] == ["alice", "bob"]
