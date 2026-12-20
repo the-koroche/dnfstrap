@@ -105,6 +105,9 @@ class PartitionEditorScreen(ModalScreen[dict[str, Any] | None]):
                 )
                 yield Label("Partition flags (comma-separated)", classes="field-label")
                 yield Input(value=",".join(_normalize_flags(self.values.get("flags"))), id="flags")
+                yield Label("Btrfs subvolumes (name:mountpoint; one per line)", classes="field-label")
+                yield Static("Example: @root:/\\n@home:/home\\n@var_log:/var/log", classes="hint")
+                yield TextArea(str(self.values.get("subvolumes", "")), id="subvolumes")
             with Horizontal():
                 yield Button("Save", id="save", variant="primary")
                 yield Button("Cancel", id="cancel")
@@ -126,6 +129,7 @@ class PartitionEditorScreen(ModalScreen[dict[str, Any] | None]):
             "size": size,
             "filesystem": self.query_one("#filesystem", Select).value,
             "flags": flags,
+            "subvolumes": self.query_one("#subvolumes", TextArea).text,
         })
 
 
@@ -184,6 +188,8 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
                 yield Button("Edit selected", id="edit")
                 yield Button("Delete selected", id="delete")
                 yield Button("Toggle format", id="format")
+                yield Button("Suggest layout", id="suggest")
+                yield Button("Remove added", id="clear-added")
                 yield Button("Back to disk selection", id="back-disk")
                 yield Button("Done", id="done", variant="primary")
 
@@ -276,6 +282,11 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
                 ("Assign / change mountpoint", "edit"),
                 ("Change filesystem and flags", "filesystem"),
                 ("Mark / unmark for formatting", "format"),
+                ("Mark / unmark as bootable", "boot"),
+                ("Mark / unmark as EFI System Partition", "esp"),
+                ("Mark / unmark as compressed", "compress"),
+                ("Mark / unmark as nodatacow", "nodatacow"),
+                ("Edit Btrfs subvolumes", "subvolumes"),
                 ("Delete partition from proposed layout", "delete"),
                 ("Cancel", "cancel"),
             ]),
@@ -289,7 +300,6 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
             self.open_partition_editor(index)
         elif action == "format":
             flags = _normalize_flags(self.partitions[index].get("flags"))
-            self.partitions[index]["flags"] = flags
             if "format" in flags:
                 flags.remove("format")
                 if "noformat" not in flags:
@@ -297,8 +307,19 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
             else:
                 flags = [flag for flag in flags if flag != "noformat"]
                 flags.append("format")
-                self.partitions[index]["flags"] = flags
+            self.partitions[index]["flags"] = flags
             self.run_worker(self.refresh_rows())
+        elif action in {"boot", "esp", "compress", "nodatacow"}:
+            flag = {"boot": "boot", "esp": "esp", "compress": "compress", "nodatacow": "nodatacow"}[action]
+            flags = _normalize_flags(self.partitions[index].get("flags"))
+            if flag in flags:
+                flags.remove(flag)
+            else:
+                flags.append(flag)
+            self.partitions[index]["flags"] = flags
+            self.run_worker(self.refresh_rows())
+        elif action == "subvolumes":
+            self.open_partition_editor(index)
         elif action == "delete":
             self.partitions.pop(index)
             self.selected = max(0, index - 1)
@@ -320,6 +341,17 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
             self.run_worker(self.refresh_rows())
         elif event.button.id == "format" and index is not None:
             self.apply_partition_action(index, "format")
+        elif event.button.id == "suggest":
+            self.partitions = [
+                {"device": "new", "mountpoint": "/boot/efi", "size": "1GiB", "size_bytes": 1024**3, "filesystem": "vfat", "flags": ["esp", "boot", "format"]},
+                {"device": "new", "mountpoint": "/", "size": "rest", "size_bytes": 0, "filesystem": "btrfs", "flags": ["format"]},
+            ]
+            self.selected = 0
+            self.run_worker(self.refresh_rows())
+        elif event.button.id == "clear-added":
+            self.partitions = [part for part in self.partitions if part.get("device") != "new"]
+            self.selected = 0
+            self.run_worker(self.refresh_rows())
 
 
 class DiskConfigurationScreen(ModalScreen[dict[str, Any] | None]):
