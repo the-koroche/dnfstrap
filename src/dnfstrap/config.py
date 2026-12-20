@@ -1,51 +1,38 @@
-"""Configuration model and YAML serialization.
-
-This module deliberately performs no system operations.
-"""
-
+"""Declarative configuration model. Secrets are represented as prompts, never serialized."""
 from pathlib import Path
 from typing import Any
-
 import yaml
 
 
-def build_config(
-    *,
-    profile: str,
-    hostname: str,
-    timezone: str,
-    locale: str,
-    packages: list[str],
-    audio: str,
-) -> dict[str, Any]:
-    """Build the serializable configuration document."""
+def build_config(*, profile="tty-minimal", hostname="fedora", timezone="UTC",
+                 locale="en_US.UTF-8", packages=None, audio="pipewire",
+                 disk=None, partitioning=None, boot=None, user=None) -> dict[str, Any]:
     return {
         "version": 1,
         "profile": profile,
-        "system": {
-            "hostname": hostname.strip(),
-            "timezone": timezone.strip(),
-            "locale": locale.strip(),
+        "system": {"hostname": hostname.strip(), "timezone": timezone.strip(), "locale": locale.strip()},
+        "storage": {
+            "disk": disk or {"device": None, "identity": None},
+            "partitioning": partitioning or {
+                "mode": "guided", "table": "gpt", "layout": "efi-root",
+                "filesystem": "btrfs", "swap": "none",
+                "encryption": {"enabled": False, "type": "luks2", "password": {"source": "prompt"}},
+                "lvm": {"enabled": False, "volume_group": "fedora"},
+                "manual_partitions": [],
+            },
         },
-        "packages": packages,
-        "audio": {
-            "provider": audio,
-        },
+        "boot": boot or {"mode": "uefi", "loader": "grub", "secure_boot": "auto"},
+        "users": user or {"root": {"enabled": False, "password": {"source": "prompt"}}, "accounts": []},
+        "packages": packages or [],
+        "audio": {"provider": audio},
     }
 
 
 def dump_config(config: dict[str, Any]) -> str:
-    """Serialize a configuration as readable YAML."""
-    return yaml.safe_dump(
-        config,
-        sort_keys=False,
-        allow_unicode=True,
-        default_flow_style=False,
-    )
+    return yaml.safe_dump(config, sort_keys=False, allow_unicode=True, default_flow_style=False)
 
 
 def write_config(config: dict[str, Any], destination: str | Path) -> Path:
-    """Write YAML to the requested file; does not execute system commands."""
     path = Path(destination)
     path.write_text(dump_config(config), encoding="utf-8")
     return path
