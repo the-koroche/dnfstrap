@@ -53,6 +53,29 @@ def write_credentials(credentials: dict[str, str], destination: str | Path, pass
         yaml.safe_dump(credentials, sort_keys=True).encode("utf-8")
     )
     path = Path(destination)
-    path.write_bytes(b"DNFSTRAP-CREDS-1" + salt + token)
-    path.chmod(0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(b"DNFSTRAP-CREDS-1" + salt + token)
     return path
+
+
+def read_credentials(source: str | Path, passphrase: str) -> dict[str, str]:
+    """Decrypt a credentials vault. Intended for the future installer backend."""
+    from cryptography.fernet import Fernet, InvalidToken
+    from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+
+    payload = Path(source).read_bytes()
+    header = b"DNFSTRAP-CREDS-1"
+    if not payload.startswith(header) or len(payload) <= len(header) + 16:
+        raise ValueError("Invalid or unsupported credentials file.")
+    salt = payload[len(header):len(header) + 16]
+    token = payload[len(header) + 16:]
+    key = Scrypt(salt=salt, length=32, n=2**14, r=8, p=1).derive(passphrase.encode("utf-8"))
+    try:
+        data = Fernet(base64.urlsafe_b64encode(key)).decrypt(token)
+    except InvalidToken as exc:
+        raise ValueError("Incorrect credentials passphrase or damaged file.") from exc
+    credentials = yaml.safe_load(data)
+    if not isinstance(credentials, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in credentials.items()):
+        raise ValueError("Credentials file has an invalid payload.")
+    return credentials
