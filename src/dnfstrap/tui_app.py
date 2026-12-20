@@ -178,6 +178,11 @@ FIELD_SPECS: dict[str, list[tuple[str, str, Any, Any]]] = {
 class EditorScreen(ModalScreen[dict[str, Any] | None]):
     """Reusable Archinstall-style submenu with form fields and a preview footer."""
 
+    BINDINGS = [("escape", "cancel", "Back")]
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
     CSS = """
     EditorScreen { align: center middle; }
     #editor-frame { width: 90%; height: 90%; border: round $primary; background: $surface; padding: 1 2; }
