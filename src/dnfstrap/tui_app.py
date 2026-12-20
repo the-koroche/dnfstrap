@@ -344,12 +344,14 @@ class DnfstrapApp(App[None]):
             menu.children[index].query_one(Static).update(f"{marker}  {label}")
 
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
-        if event.list_view.id == "menu" and event.index is not None:
-            self.update_detail(event.index)
+        index = event.list_view.index
+        if event.list_view.id == "menu" and index is not None:
+            self.update_detail(index)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
-        if event.list_view.id == "menu" and event.index is not None:
-            self.open_item(event.index)
+        index = event.list_view.index
+        if event.list_view.id == "menu" and index is not None:
+            self.open_item(index)
 
     def update_detail(self, index: int) -> None:
         key, label, description = self._menu[index]
