@@ -20,6 +20,7 @@ from textual.widgets import (
 )
 
 from .config import build_config, dump_config, write_config
+from .disk_screens import DiskConfigurationScreen
 
 
 def discover_disks() -> list[dict[str, Any]]:
@@ -406,6 +407,12 @@ class DnfstrapApp(App[None]):
             self.notify("Installation backend is not implemented; no system changes were made.", title="Preview only", severity="warning")
             return
         values = dict(self.settings.get(key, {}))
+        if key == "disk":
+            self.push_screen(
+                DiskConfigurationScreen(values, self.disks),
+                callback=lambda result: self.on_editor_result("disk", result),
+            )
+            return
         values["disks"] = self.disks
         self.push_screen(
             EditorScreen(key, label, description, values),
@@ -420,6 +427,21 @@ class DnfstrapApp(App[None]):
     def on_editor_result(self, key: str, result: dict[str, Any] | None) -> None:
         if result is None:
             return
+        if key == "disk" and "partition_entries" in result:
+            rows = []
+            for part in result.get("partition_entries", []):
+                device = str(part.get("device", "new"))
+                mountpoint = str(part.get("mountpoint", "none")) or "none"
+                size = str(part.get("size", "existing")).replace(" ", "")
+                filesystem = str(part.get("filesystem") or "unknown")
+                flags = part.get("flags", [])
+                if isinstance(flags, str):
+                    flags = [flag.strip() for flag in flags.split(",") if flag.strip()]
+                row = f"{device} {mountpoint} {size} {filesystem}"
+                if flags:
+                    row += " " + ",".join(flags)
+                rows.append(row)
+            result["partitions"] = "\n".join(rows)
         self.settings[key] = result
         self.refresh_menu_labels()
         current = self.query_one("#menu", ListView).index
