@@ -21,6 +21,14 @@ def _size(value: int) -> str:
     return f"{amount:.1f} TiB"
 
 
+def _parse_size_bytes(value: str) -> int:
+    normalized = value.strip().lower().replace(" ", "")
+    for suffix, multiplier in (("tib", 1024**4), ("gib", 1024**3), ("mib", 1024**2), ("kib", 1024)):
+        if normalized.endswith(suffix):
+            return int(float(normalized[:-len(suffix)]) * multiplier)
+    return 0
+
+
 class ChoiceScreen(ModalScreen[str | None]):
     CSS = """
     ChoiceScreen { align: center middle; }
@@ -70,7 +78,7 @@ class PartitionEditorScreen(ModalScreen[dict[str, Any] | None]):
         self.values = values or {}
 
     def compose(self) -> ComposeResult:
-        fs = self.values.get("filesystem", "btrfs")
+        fs = self.values.get("filesystem") or "unknown"
         with Vertical(id="partition-frame"):
             yield Static(self.title_text)
             with VerticalScroll(id="partition-fields"):
@@ -82,11 +90,11 @@ class PartitionEditorScreen(ModalScreen[dict[str, Any] | None]):
                 yield Select(
                     [("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs"),
                      ("EFI System (FAT32)", "vfat"), ("Swap", "swap"),
-                     ("NTFS", "ntfs"), ("exFAT", "exfat")],
+                     ("NTFS", "ntfs"), ("exFAT", "exfat"), ("Unknown / unformatted", "unknown")],
                     value=fs, allow_blank=False, id="filesystem",
                 )
                 yield Label("Partition flags (comma-separated)", classes="field-label")
-                yield Input(value=str(self.values.get("flags", "format")), id="flags")
+                yield Input(value=str(self.values.get("flags", "")), id="flags")
             with Horizontal():
                 yield Button("Save", id="save", variant="primary")
                 yield Button("Cancel", id="cancel")
@@ -123,7 +131,17 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
     def __init__(self, disk: dict[str, Any], initial: list[dict[str, Any]] | None = None):
         super().__init__()
         self.disk = disk
-        self.partitions = [dict(p) for p in (initial if initial is not None else disk.get("partitions", []))]
+        self.partitions = []
+        for original in (initial if initial is not None else disk.get("partitions", [])):
+            part = dict(original)
+            if "mountpoint" not in part:
+                mounts = [mount for mount in (part.get("mountpoints") or []) if mount]
+                part["mountpoint"] = mounts[0] if mounts else "none"
+            if "size" not in part and part.get("size_bytes"):
+                part["size"] = _size(int(part["size_bytes"]))
+            part["filesystem"] = part.get("filesystem") or "unknown"
+            part["flags"] = part.get("flags") or []
+            self.partitions.append(part)
         self.selected = 0
 
     def _rows(self) -> list[dict[str, Any]]:
@@ -208,7 +226,7 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
             return
         row = self._rows()[self._selected_index()]
         if row["kind"] == "free":
-            self.open_partition_editor(None, {"size": row.get("size", "rest"), "mountpoint": "none", "filesystem": "btrfs", "flags": "format"})
+            self.open_partition_editor(None, {"size": row.get("size", "rest"), "size_bytes": row.get("size_bytes", 0), "mountpoint": "none", "filesystem": "btrfs", "flags": "format"})
         else:
             self.open_partition_actions()
 
@@ -216,19 +234,23 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
         current = self.partitions[index] if index is not None else initial
         self.app.push_screen(
             PartitionEditorScreen("Create partition" if current is None else "Edit partition", current),
-            callback=lambda result, idx=index: self.apply_partition_edit(idx, result),
+            callback=lambda result, idx=index, initial_values=initial: self.apply_partition_edit(idx, result, initial_values),
         )
 
-    def apply_partition_edit(self, index: int | None, result: dict[str, Any] | None) -> None:
+    def apply_partition_edit(self, index: int | None, result: dict[str, Any] | None, initial: dict[str, Any] | None = None) -> None:
         if result is None:
             return
         if index is None:
             result["device"] = "new"
+            result["size_bytes"] = _parse_size_bytes(result["size"])
             self.partitions.append(result)
             self.selected = len(self.partitions) - 1
         else:
-            device = self.partitions[index].get("device", "new")
-            result["device"] = device
+            original = self.partitions[index]
+            result["device"] = original.get("device", "new")
+            result["size_bytes"] = original.get("size_bytes", _parse_size_bytes(result["size"]))
+            if "start_sector" in original:
+                result["start_sector"] = original["start_sector"]
             self.partitions[index] = result
             self.selected = index
         self.run_worker(self.refresh_rows())
