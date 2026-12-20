@@ -78,8 +78,8 @@ def parse_manual_partitions(text: str) -> list[dict[str, Any]]:
             raise ValueError(f"Line {number}: size must use KiB, MiB, GiB, TiB, rest, or existing")
         if fs not in {"ext4", "btrfs", "xfs", "vfat", "swap", "ntfs", "exfat", "unknown"}:
             raise ValueError(f"Line {number}: unsupported filesystem")
-        if not set(flags).issubset({"esp", "boot", "format", "noformat"}):
-            raise ValueError(f"Line {number}: flags may be esp, boot, format, noformat")
+        if not set(flags).issubset({"esp", "boot", "xbootldr", "format", "noformat", "compress", "nodatacow"}):
+            raise ValueError(f"Line {number}: unsupported partition flag")
         devices.add(device)
         if mount != "none":
             mounts.add(mount)
