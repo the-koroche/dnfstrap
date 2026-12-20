@@ -1,34 +1,25 @@
 from dnfstrap.config import build_config, dump_config
 
 
-def test_build_config_contains_selected_values():
+def test_storage_and_user_configuration():
     config = build_config(
-        profile="tty-minimal",
-        hostname="fedora",
-        timezone="Europe/Nicosia",
-        locale="en_US.UTF-8",
-        packages=["vim", "git"],
-        audio="pipewire",
+        disk={"device": "/dev/vda", "identity": "serial-123"},
+        partitioning={"mode": "guided", "filesystem": "btrfs",
+                      "encryption": {"enabled": True, "type": "luks2", "password": {"source": "prompt"}},
+                      "lvm": {"enabled": True, "volume_group": "fedora"}},
+        user={"root": {"enabled": False, "password": {"source": "prompt"}},
+              "accounts": [{"username": "tester", "groups": ["wheel"], "password": {"source": "prompt"}}]},
     )
-
-    assert config["profile"] == "tty-minimal"
-    assert config["system"]["hostname"] == "fedora"
-    assert config["system"]["timezone"] == "Europe/Nicosia"
-    assert config["packages"] == ["vim", "git"]
-    assert config["audio"]["provider"] == "pipewire"
+    assert config["storage"]["disk"]["device"] == "/dev/vda"
+    assert config["storage"]["partitioning"]["encryption"]["enabled"]
+    assert config["storage"]["partitioning"]["lvm"]["enabled"]
+    assert config["users"]["accounts"][0]["username"] == "tester"
 
 
-def test_dump_config_returns_yaml():
-    config = build_config(
-        profile="tty-minimal",
-        hostname="fedora",
-        timezone="UTC",
-        locale="en_US.UTF-8",
-        packages=["vim"],
-        audio="none",
-    )
-
-    yaml_text = dump_config(config)
-
-    assert "profile: tty-minimal" in yaml_text
-    assert "provider: 'none'" in yaml_text or "provider: none" in yaml_text
+def test_secrets_are_prompt_references_not_plaintext():
+    yaml_text = dump_config(build_config(user={
+        "root": {"enabled": True, "password": {"source": "prompt"}},
+        "accounts": [{"username": "tester", "password": {"source": "prompt"}}],
+    }))
+    assert "source: prompt" in yaml_text
+    assert "hunter2" not in yaml_text
