@@ -1,4 +1,4 @@
-"""Textual configuration editor. All host inspection is read-only; no installation actions run here."""
+"""Interactive, read-only configuration TUI for Fedora installation planning."""
 from __future__ import annotations
 from pathlib import Path
 from typing import Any
@@ -9,7 +9,7 @@ import subprocess
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Footer, Header, Input, Label, Select, Static, TabbedContent, TabPane, TextArea
-from .config import build_config, dump_config, write_config
+from .config import build_config, dump_config, write_config, write_credentials
 
 
 def discover_disks() -> list[dict[str, Any]]:
@@ -21,7 +21,7 @@ def discover_disks() -> list[dict[str, Any]]:
         "PATH,TYPE,SIZE,MODEL,SERIAL,WWN,RO"], check=True, capture_output=True, text=True, timeout=5)
     found = []
     for item in json.loads(result.stdout).get("blockdevices", []):
-        if item.get("type") == "disk" and item.get("path") and item.get("ro") is not True:
+        if item.get("type") == "disk" and item.get("path") and item.get("ro") not in (True, 1, "1"):
             found.append({"device": item["path"], "identity": item.get("wwn") or item.get("serial") or item["path"],
                           "model": (item.get("model") or "").strip(), "size_bytes": int(item.get("size") or 0)})
     return found
@@ -30,6 +30,7 @@ def discover_disks() -> list[dict[str, Any]]:
 def parse_manual_partitions(text: str) -> list[dict[str, str]]:
     """Parse MOUNTPOINT SIZE FILESYSTEM lines; e.g. /boot/efi 1GiB vfat."""
     result = []
+    seen = set()
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -38,12 +39,15 @@ def parse_manual_partitions(text: str) -> list[dict[str, str]]:
         if len(parts) != 3:
             raise ValueError(f"Line {number}: expected MOUNTPOINT SIZE FILESYSTEM")
         mount, size, fs = parts
-        if not mount.startswith("/") or ".." in mount.split("/"):
-            raise ValueError(f"Line {number}: invalid mountpoint")
+        if not mount.startswith("/") or ".." in mount.split("/") or mount in seen:
+            raise ValueError(f"Line {number}: invalid or duplicate mountpoint")
         if size.lower() != "rest" and not size.lower().endswith(("gib", "mib")):
             raise ValueError(f"Line {number}: size must be GiB, MiB, or rest")
         if fs not in {"ext4", "btrfs", "xfs", "vfat", "swap"}:
             raise ValueError(f"Line {number}: unsupported filesystem")
+        if size.lower() == "rest" and any(p["size"].lower() == "rest" for p in result):
+            raise ValueError("Only one partition may consume the remaining space.")
+        seen.add(mount)
         result.append({"mountpoint": mount, "size": size, "filesystem": fs})
     if not result or not any(p["mountpoint"] == "/" for p in result):
         raise ValueError("Manual layout must include a root (/) partition.")
@@ -67,7 +71,7 @@ class DnfstrapApp(App[None]):
     .actions { height: auto; padding: 1 2; background: $panel; }
     .hint { color: $text-muted; margin-bottom: 1; }
     """
-    BINDINGS = [("ctrl+g", "generate", "Generate YAML"), ("ctrl+q", "quit", "Quit")]
+    BINDINGS = [("ctrl+g", "generate", "Generate files"), ("ctrl+q", "quit", "Quit")]
 
     def __init__(self):
         super().__init__()
@@ -88,23 +92,32 @@ class DnfstrapApp(App[None]):
                     yield Label("Target disk", classes="field-label")
                     yield Select([], prompt="Select a disk", allow_blank=True, id="disk")
                     yield Button("Rescan disks", id="rescan")
-                    yield Label("Partitioning", classes="field-label")
-                    yield Select([("Guided", "guided"), ("Manual", "manual")], value="guided", allow_blank=False, id="partition-mode")
+                    yield Label("Partitioning mode", classes="field-label")
+                    yield Select([("Guided layout (wipe selected disk)", "guided"),
+                                  ("Manual partitioning", "manual"),
+                                  ("Use existing mounted system", "pre-mounted")],
+                                 value="guided", allow_blank=False, id="partition-mode")
                     yield Label("Partition table", classes="field-label")
                     yield Select([("GPT", "gpt"), ("MBR / DOS", "mbr")], value="gpt", allow_blank=False, id="partition-table")
                     yield Label("Guided layout", classes="field-label")
-                    yield Select([("EFI + root", "efi-root"), ("EFI + root + home", "efi-root-home"), ("EFI + swap + root", "efi-swap-root")], value="efi-root", allow_blank=False, id="layout")
+                    yield Select([("EFI + root", "efi-root"), ("EFI + root + home", "efi-root-home"),
+                                  ("EFI + swap + root", "efi-swap-root")], value="efi-root", allow_blank=False, id="layout")
                     yield Label("Root filesystem", classes="field-label")
                     yield Select([("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs")], value="btrfs", allow_blank=False, id="filesystem")
+                    yield Label("Btrfs compression", classes="field-label")
+                    yield Select([("None", "none"), ("zstd", "zstd"), ("lzo", "lzo")], value="zstd", allow_blank=False, id="compression")
                     yield Label("Swap", classes="field-label")
                     yield Select([("None", "none"), ("Swap partition", "partition"), ("Swap file", "file")], value="none", allow_blank=False, id="swap")
                     yield Label("Disk encryption", classes="field-label")
                     yield Select([("Disabled", "none"), ("LUKS2", "luks2")], value="none", allow_blank=False, id="encryption")
                     yield Label("Volume management", classes="field-label")
                     yield Select([("No LVM", "none"), ("LVM", "lvm")], value="none", allow_blank=False, id="lvm")
-                    yield Label("Manual partitions: MOUNTPOINT SIZE FILESYSTEM", classes="field-label")
+                    yield Label("Manual partitions — one per line: MOUNTPOINT SIZE FILESYSTEM", classes="field-label")
                     yield TextArea("# Example (UEFI):\n/boot/efi 1GiB vfat\n/ rest btrfs\n", id="manual-partitions")
-                    yield Static("lsblk discovery is read-only. This TUI does not partition, format, encrypt, or mount disks.", classes="hint")
+                    yield Label("Existing mount root (pre-mounted mode)", classes="field-label")
+                    yield Input(value="/mnt/dnfstrap", id="mount-root")
+                    yield Static("Manual mode supports mountpoint, size (GiB/MiB/rest), and filesystem. Full partition editing and execution are separate planned stages.", classes="hint")
+                    yield Static("Disk discovery is read-only. Guided layouts are only saved as a plan; no disk is modified by this TUI.", classes="hint")
             with TabPane("Users", id="users"):
                 with VerticalScroll(classes="page"):
                     yield Label("Primary username", classes="field-label"); yield Input(placeholder="username", id="username")
@@ -112,7 +125,12 @@ class DnfstrapApp(App[None]):
                     yield Label("Supplementary groups", classes="field-label"); yield Input(value="wheel", id="groups")
                     yield Label("Root account", classes="field-label")
                     yield Select([("Locked (recommended)", "locked"), ("Enable root", "enabled")], value="locked", allow_blank=False, id="root-account")
-                    yield Static("Passwords are not written to YAML. The installer will securely prompt for user and optional root passwords.", classes="hint")
+                    yield Label("User password (optional; leave empty to prompt during installation)", classes="field-label")
+                    yield Input(password=True, id="user-password")
+                    yield Label("Confirm user password", classes="field-label"); yield Input(password=True, id="user-password-confirm")
+                    yield Label("Root password (when root account is enabled)", classes="field-label")
+                    yield Input(password=True, id="root-password")
+                    yield Label("Confirm root password", classes="field-label"); yield Input(password=True, id="root-password-confirm")
             with TabPane("Boot", id="boot"):
                 with VerticalScroll(classes="page"):
                     yield Label("Firmware mode", classes="field-label")
@@ -131,11 +149,18 @@ class DnfstrapApp(App[None]):
                     yield Select([("PipeWire", "pipewire"), ("PulseAudio", "pulseaudio"), ("None", "none")], value="pipewire", allow_blank=False, id="audio")
             with TabPane("Review / YAML", id="review"):
                 with Vertical(classes="page"):
-                    yield Static("Review the declarative configuration. No passwords or destructive commands are included.", classes="hint")
+                    yield Static("Ordinary configuration contains references only. Secrets, if supplied, are written to a separate encrypted credentials file.", classes="hint")
                     yield Static("", id="preview")
+            with TabPane("Credentials", id="credentials"):
+                with VerticalScroll(classes="page"):
+                    yield Label("LUKS2 passphrase", classes="field-label"); yield Input(password=True, id="luks-password")
+                    yield Label("Confirm LUKS2 passphrase", classes="field-label"); yield Input(password=True, id="luks-password-confirm")
+                    yield Label("Credentials-file encryption passphrase", classes="field-label"); yield Input(password=True, id="creds-passphrase")
+                    yield Label("Confirm credentials-file passphrase", classes="field-label"); yield Input(password=True, id="creds-passphrase-confirm")
+                    yield Static("The credentials file is encrypted with a passphrase-derived key (scrypt + Fernet), written with owner-only permissions. Keep the passphrase safe: it cannot be recovered.", classes="hint")
         with Horizontal(classes="actions"):
             yield Button("Refresh preview", id="refresh")
-            yield Button("Generate dnfstrap.yaml", id="generate", variant="primary")
+            yield Button("Generate config + credentials", id="generate", variant="primary")
             yield Button("Quit", id="quit")
         yield Footer()
 
@@ -185,19 +210,21 @@ class DnfstrapApp(App[None]):
                 "mode": mode, "table": value(self.query_one("#partition-table", Select), "gpt"),
                 "layout": value(self.query_one("#layout", Select), "efi-root"),
                 "filesystem": value(self.query_one("#filesystem", Select), "btrfs"),
+                "compression": value(self.query_one("#compression", Select), "zstd"),
                 "swap": value(self.query_one("#swap", Select), "none"),
-                "encryption": {"enabled": enc, "type": "luks2", "password": {"source": "prompt"}},
+                "encryption": {"enabled": enc, "type": "luks2", "password": {"source": "credentials", "key": "encryption_password"} if enc else {"source": "prompt"}},
                 "lvm": {"enabled": lvm, "volume_group": "fedora"},
                 "manual_partitions": manual,
+                "pre_mounted_root": self.query_one("#mount-root", Input).value.strip() if mode == "pre-mounted" else None,
             },
             boot={"mode": value(self.query_one("#boot-mode", Select), "uefi"),
                   "loader": value(self.query_one("#bootloader", Select), "grub"),
                   "secure_boot": value(self.query_one("#secure-boot", Select), "auto")},
             user={
                 "root": {"enabled": value(self.query_one("#root-account", Select), "locked") == "enabled",
-                         "password": {"source": "prompt"}},
+                         "password": {"source": "credentials", "key": "root_password"} if value(self.query_one("#root-account", Select), "locked") == "enabled" else {"source": "disabled"}},
                 "accounts": ([{"username": username, "full_name": self.query_one("#full-name", Input).value.strip() or None,
-                               "groups": groups, "password": {"source": "prompt"}}] if username else []),
+                               "groups": groups, "password": {"source": "credentials", "key": "user_password"}}] if username else []),
             })
 
     def refresh_preview(self):
@@ -207,11 +234,46 @@ class DnfstrapApp(App[None]):
     def action_generate(self):
         try:
             config = self.collect_config()
-            if not config["storage"]["disk"]["device"]: raise ValueError("Select a target disk.")
+            if config["storage"]["partitioning"]["mode"] != "pre-mounted" and not config["storage"]["disk"]["device"]:
+                raise ValueError("Select a target disk.")
+            if config["storage"]["partitioning"]["mode"] == "pre-mounted" and not config["storage"]["partitioning"]["pre_mounted_root"]:
+                raise ValueError("Enter the existing mount root.")
             if not config["users"]["accounts"]: raise ValueError("Enter a primary username.")
-            path = write_config(config, Path.cwd() / "dnfstrap.yaml")
-            self.notify(f"Configuration written to {path}", title="YAML generated")
-        except (ValueError, OSError) as exc:
+            user_pw = self.query_one("#user-password", Input).value
+            user_confirm = self.query_one("#user-password-confirm", Input).value
+            root_enabled = config["users"]["root"]["enabled"]
+            root_pw = self.query_one("#root-password", Input).value
+            root_confirm = self.query_one("#root-password-confirm", Input).value
+            luks_enabled = config["storage"]["partitioning"]["encryption"]["enabled"]
+            luks_pw = self.query_one("#luks-password", Input).value
+            luks_confirm = self.query_one("#luks-password-confirm", Input).value
+            for label, first, second in [("User", user_pw, user_confirm),
+                                         ("Root", root_pw, root_confirm),
+                                         ("LUKS", luks_pw, luks_confirm)]:
+                if first != second: raise ValueError(f"{label} password confirmation does not match.")
+            secrets = {}
+            if user_pw: secrets["user_password"] = user_pw
+            if root_enabled and root_pw: secrets["root_password"] = root_pw
+            if luks_enabled:
+                if not luks_pw: raise ValueError("Enter a LUKS2 passphrase or disable disk encryption.")
+                secrets["encryption_password"] = luks_pw
+            if root_enabled and not root_pw:
+                raise ValueError("Set a root password or lock the root account.")
+            if secrets:
+                vault_pw = self.query_one("#creds-passphrase", Input).value
+                vault_confirm = self.query_one("#creds-passphrase-confirm", Input).value
+                if not vault_pw or vault_pw != vault_confirm:
+                    raise ValueError("Set and confirm the credentials-file encryption passphrase.")
+                for account in config["users"]["accounts"]:
+                    account["password"] = {"source": "credentials", "key": "user_password"} if user_pw else {"source": "prompt"}
+                if root_enabled and not root_pw: config["users"]["root"]["password"] = {"source": "prompt"}
+                config_path = write_config(config, Path.cwd() / "dnfstrap.yaml")
+                creds_path = write_credentials(secrets, Path.cwd() / "dnfstrap.credentials.enc", vault_pw)
+                self.notify(f"Created {config_path.name} and {creds_path.name}", title="Configuration saved")
+            else:
+                config_path = write_config(config, Path.cwd() / "dnfstrap.yaml")
+                self.notify(f"Created {config_path.name}; passwords will be requested by installer.", title="Configuration saved")
+        except (ValueError, OSError, ImportError) as exc:
             self.notify(str(exc), title="Cannot generate configuration", severity="error")
 
 
