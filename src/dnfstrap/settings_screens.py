@@ -120,6 +120,7 @@ def _display_value(option: dict[str, Any], value: Any) -> str:
 
 
 class SettingValueScreen(ModalScreen[Any]):
+    BINDINGS = [("escape", "cancel", "Back"), ("space", "toggle_current", "Toggle")]
     CSS = """
     SettingValueScreen { align: center middle; }
     #value-frame { width: 78%; height: 82%; border: round $primary; background: $surface; padding: 1 2; }
@@ -212,6 +213,7 @@ class SettingValueScreen(ModalScreen[Any]):
 
 class SettingsMenuScreen(ModalScreen[dict[str, Any] | None]):
     """Nested per-section menu with per-option editing and a live value preview."""
+    BINDINGS = [("escape", "cancel", "Back")]
     CSS = """
     SettingsMenuScreen { align: center middle; }
     #settings-frame { width: 92%; height: 90%; border: round $primary; background: $surface; padding: 1 2; }
