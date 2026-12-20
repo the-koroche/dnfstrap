@@ -210,7 +210,7 @@ class DnfstrapApp(App[None]):
                     yield Label("parted", classes="field-label")
                     yield Select([("Enabled", "enabled"), ("Disabled", "disabled")], value="enabled", allow_blank=False, id="parted")
                     yield Label("Disk utilities (one package per line)", classes="field-label")
-                    yield TextArea("btrfs-progs\\ne2fsprogs\\nxfsprogs\\ndosfstools\\ngdisk\\nparted\\n", id="disk-utils")
+                    yield TextArea("btrfs-progs\ne2fsprogs\\nxfsprogs\\ndosfstools\\ngdisk\\nparted\\n", id="disk-utils")
                     yield Label("Additional packages (one per line)", classes="field-label")
                     yield TextArea("vim\ngit\ncurl\n", show_line_numbers=True, id="packages")
             with TabPane("Time", id="time"):
