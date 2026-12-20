@@ -142,8 +142,7 @@ FIELD_SPECS: dict[str, list[tuple[str, str, Any, Any]]] = {
     "authentication": [
         ("Regular users (username|full name|groups; one per line)", "textarea", None, ""),
         ("Root account", "select", [("Locked", "locked"), ("Enabled", "enabled")], "locked"),
-        ("Root password (optional; blank = prompt later)", "password", None, ""),
-    ],
+            ],
     "profile": [
         ("System profile", "select", [("Minimal / TTY", "minimal"), ("Workstation", "workstation"), ("Server", "server"), ("Custom", "custom")], "minimal"),
         ("Desktop environment", "select", [("None", "none"), ("GNOME", "gnome"), ("KDE Plasma", "kde"), ("XFCE", "xfce")], "none"),
@@ -250,6 +249,7 @@ class EditorScreen(Screen[dict[str, Any] | None]):
         if event.button.id != "save":
             return
         result: dict[str, Any] = {}
+        try:
         if self.key == "disk":
             result = {
                 "disk_device": self.query_one("#disk-device", Select).value,
@@ -275,6 +275,9 @@ class EditorScreen(Screen[dict[str, Any] | None]):
                     result[str(index)] = self.query_one(f"#{widget_id}", TextArea).text
                 else:
                     result[str(index)] = self.query_one(f"#{widget_id}", Input).value
+        except (ValueError, LookupError) as exc:
+            self.notify(str(exc), title="Invalid configuration", severity="error")
+            return
         self.dismiss(result)
 
 
@@ -297,7 +300,6 @@ class DnfstrapApp(App[None]):
     """
 
     BINDINGS = [
-        ("enter", "open_selected", "Open"),
         ("ctrl+s", "save_config", "Save"),
         ("ctrl+q", "quit", "Quit"),
     ]
@@ -406,7 +408,8 @@ class DnfstrapApp(App[None]):
         if result is None:
             return
         self.settings[key] = result
-        self.update_detail(self._menu.index or 0)
+        current = self.query_one("#menu", ListView).index
+        self.update_detail(current if current is not None else 0)
 
     def action_save_config(self) -> None:
         try:
