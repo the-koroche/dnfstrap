@@ -201,7 +201,7 @@ class EditorScreen(ModalScreen[dict[str, Any] | None]):
                 else:
                     for index, (label, kind, options, default) in enumerate(FIELD_SPECS.get(self.key, [])):
                         yield Label(label, classes="editor-label")
-                        current = self.values.get(self.key, {}).get(str(index), default)
+                        current = self.values.get(str(index), default)
                         widget_id = f"field-{index}"
                         if kind == "select":
                             yield Select(options, value=str(current), allow_blank=False, id=widget_id)
@@ -333,7 +333,15 @@ class DnfstrapApp(App[None]):
             self.notify(f"Disk discovery failed: {exc}", severity="warning")
         menu = self.query_one("#menu", ListView)
         menu.index = 0
+        self.refresh_menu_labels()
         self.update_detail(0)
+
+    def refresh_menu_labels(self) -> None:
+        menu = self.query_one("#menu", ListView)
+        for index, (key, label, _) in enumerate(self._menu):
+            configured = key in self.settings
+            marker = "✓" if configured else ("!" if key == "disk" else " ")
+            menu.children[index].query_one(Static).update(f"{marker}  {label}")
 
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
         if event.list_view.id == "menu" and event.index is not None:
@@ -408,6 +416,7 @@ class DnfstrapApp(App[None]):
         if result is None:
             return
         self.settings[key] = result
+        self.refresh_menu_labels()
         current = self.query_one("#menu", ListView).index
         self.update_detail(current if current is not None else 0)
 
@@ -426,6 +435,8 @@ class DnfstrapApp(App[None]):
 
         disk = self.settings.get("disk", {})
         disk_device = disk.get("disk_device", "")
+        if disk_device is Select.BLANK or disk_device is None:
+            disk_device = ""
         selected_disk = next((item for item in self.disks if item["device"] == disk_device), None)
         mode = disk.get("partition_mode", "guided")
         if disk_device == "@mountpoint":
