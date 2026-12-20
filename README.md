@@ -21,7 +21,11 @@ The main menu contains:
 - Timezone and NTP
 - Save configuration, Install, and Abort
 
-Selecting a menu entry opens a dedicated submenu. The disk submenu supports target selection, guided/manual modes, partition table and filesystem choices, Btrfs options, LUKS2/LVM preferences, and a textual partition plan. The main menu displays a contextual description and a summary of the selected item's current values.
+Selecting a menu entry opens a dedicated nested menu. Each option can be highlighted, previewed, edited, reset to its default, and saved independently. Section menus now cover keyboard layout and locale encoding, Fedora third-party repositories, zram and swap options, bootloader settings, kernel and firmware package selection, root/user account settings, desktop profiles, graphics and greeter preferences, common system applications, NetworkManager/manual network settings, DNF behavior, package lists, timezone, and NTP.
+
+The disk submenu supports target selection, guided/manual/pre-mounted modes, partition tables, filesystem and mountpoint editing, formatting and boot/ESP flags, Btrfs compression/nodatacow/subvolume fields, LUKS2/LVM preferences, and a proposed-layout helper. The manual editor still uses an approximate free-space model rather than Archinstall's full start/end sector geometry.
+
+Keyboard navigation uses the arrow keys and Enter; Escape backs out of the active modal, and Space toggles entries in multi-select lists. The main menu displays contextual descriptions and configuration previews. This is an independent Textual implementation inspired by Archinstall's interaction model, not a pixel-perfect port.
 
 ## Configuration and safety boundary
 
