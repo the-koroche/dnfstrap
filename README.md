@@ -1,34 +1,48 @@
 # dnfstrap
 
-A configuration-first TUI for planning Fedora installations.
+A Fedora system installer project with an Archinstall-inspired Textual interface.
 
-The TUI builds a declarative YAML installation configuration. Disk discovery uses read-only `lsblk`; the application does not partition, format, encrypt, mount, install packages, create users, or alter the host.
+The TUI follows the same broad interaction model as Archinstall: a central configuration menu, highlighted-item descriptions and previews, modal submenus, keyboard navigation, and a final configuration review. It is an independent implementation using Textual; it does not import Archinstall code.
 
-## Configuration tabs
+## Interface
 
-- **Language**: installer UI language (English or Russian); does not directly set the installed system language.
-- **Locales**: installed system locale. It follows the installer language until the user presses **Apply locale**, after which the two settings are independent.
-- **Disk configuration**: guided or manual layouts, GPT/MBR, Btrfs/ext4/XFS, compression and snapshot preference, LUKS2, LVM, partition list editor, and a root-mountpoint source. Selecting a disk loads its currently discovered partitions into the editor as existing, unformatted-preservation entries.
-- **Swap**: disabled, swap partition, or swap file.
-- **Bootloader**: UEFI/BIOS, GRUB/systemd-boot, Secure Boot preference.
-- **Hostname** and **Network configuration**.
-- **Authentication**: multiple user accounts, supplementary groups, optional per-account passwords, and optional root account. Passwords are entered alongside their corresponding account or storage setting.
-- **Packages**: DNF is the package manager and is enabled by default; optional network utilities, PipeWire/PulseAudio/none, CUPS, filesystem utilities, parted, disk utilities, and additional packages.
-- **Time**: timezone and automatic time synchronization (NTP).
-- **Review / YAML**: live configuration preview and file generation.
+The main menu contains:
 
-## Passwords and credentials
+- Installer language and system locales
+- Mirrors and repositories
+- Disk configuration
+- Swap
+- Bootloader
+- Kernels and additional firmware
+- Hostname and authentication
+- System profile and applications
+- Network configuration
+- DNF settings and additional packages
+- Timezone and NTP
+- Save configuration, Install, and Abort
 
-Ordinary `dnfstrap.yaml` contains references to secrets, never their values. If passwords are entered in the TUI, they are saved separately in `dnfstrap.credentials.enc`. The credentials file is encrypted using a key derived from a separate passphrase with scrypt and Fernet authenticated encryption; it is created with owner-only permissions. If no account password is supplied, the configuration asks the future installer to prompt interactively.
+Selecting a menu entry opens a dedicated submenu. The disk submenu supports target selection, guided/manual modes, partition table and filesystem choices, Btrfs options, LUKS2/LVM preferences, and a textual partition plan. The main menu displays a contextual description and a summary of the selected item's current values.
 
-Keep the credentials-file passphrase separately and safely. Losing it makes the encrypted credentials unrecoverable. Do not commit generated configuration or credentials files to version control.
+## Configuration and safety boundary
+
+The current application is still configuration-only:
+
+- Disk discovery uses read-only `lsblk`.
+- Partition plans are validated and serialized, but never applied.
+- No partitioning, formatting, encryption, mounting, package installation, user creation, or bootloader installation is performed.
+- The Install menu entry is a placeholder until the Fedora installation backend exists.
+- Passwords are represented as prompt references; this UI revision does not write plaintext passwords or create a credentials vault.
+
+Before an eventual executor changes storage, it must revalidate device identity (prefer WWN/serial), detect mounted/in-use devices, show the complete proposed partition plan, and require explicit confirmation immediately before destructive operations. Non-interactive execution must require explicit destructive-operation consent.
+
+Secure Boot and Snapper selections are currently configuration preferences, not guarantees that the installed system will have a working Secure Boot chain or snapshot setup.
 
 ## Requirements
 
 - Python 3.10+
 - Textual
 - PyYAML
-- cryptography
+- cryptography (used by the configuration/credentials helpers)
 - `lsblk` (util-linux) for disk discovery
 
 ## Run from source
@@ -40,12 +54,6 @@ pip install -e ".[dev]"
 dnfstrap
 ```
 
-## Safety boundary
-
-This version is a configuration editor, not an installer. A selected disk is only recorded in YAML; no storage operations are executed. Existing partitions are inspected read-only and loaded into the partition editor; changes are only proposed in the YAML. Before a future executor changes storage, it must revalidate device identity (prefer WWN/serial), detect mounted/in-use devices, show the complete proposed partition plan, and require explicit confirmation immediately before destructive operations. Non-interactive execution must require explicit destructive-operation consent.
-
-The Secure Boot field is currently a preference only, not a claim that the generated installation has a verified Secure Boot chain.
- 
 ## License
 
 MIT
