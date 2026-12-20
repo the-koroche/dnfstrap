@@ -59,7 +59,6 @@ class DnfstrapApp(App[None]):
 
     .actions {
         height: auto;
-        dock: bottom;
         padding: 1 2;
         background: $panel;
     }
@@ -141,6 +140,15 @@ class DnfstrapApp(App[None]):
         yield Footer()
 
     def on_mount(self) -> None:
+        self.refresh_preview()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        self.refresh_preview()
+
+    def on_text_area_changed(self, event: TextArea.Changed) -> None:
+        self.refresh_preview()
+
+    def on_select_changed(self, event: Select.Changed) -> None:
         self.refresh_preview()
 
     def collect_config(self) -> dict:
