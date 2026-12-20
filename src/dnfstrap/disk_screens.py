@@ -104,7 +104,7 @@ class PartitionEditorScreen(ModalScreen[dict[str, Any] | None]):
                     value=fs, allow_blank=False, id="filesystem",
                 )
                 yield Label("Partition flags (comma-separated)", classes="field-label")
-                yield Input(value=str(self.values.get("flags", "")), id="flags")
+                yield Input(value=",".join(_normalize_flags(self.values.get("flags"))), id="flags")
             with Horizontal():
                 yield Button("Save", id="save", variant="primary")
                 yield Button("Cancel", id="cancel")
