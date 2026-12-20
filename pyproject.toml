@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dnfstrap"
 version = "0.1.0"
-description = "A Python TUI for designing Fedora installation configurations."
+description = "A configuration-first TUI for planning Fedora installations."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -13,7 +13,11 @@ authors = [{ name = "the-koroche" }]
 dependencies = [
   "textual>=0.80.0",
   "PyYAML>=6.0",
+  "cryptography>=42.0",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
 
 [project.scripts]
 dnfstrap = "dnfstrap.app:main"
