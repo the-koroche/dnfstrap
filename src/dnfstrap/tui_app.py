@@ -6,7 +6,7 @@ and never partitions, formats, mounts, or installs anything.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 import json
 import shutil
 import subprocess
