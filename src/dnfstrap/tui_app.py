@@ -70,7 +70,7 @@ def parse_manual_partitions(text: str) -> list[dict[str, Any]]:
             raise ValueError(f"Line {number}: expected DEVICE MOUNTPOINT SIZE FILESYSTEM [FLAGS]")
         device, mount, size, fs = parts[:4]
         flags = parts[4].split(",") if len(parts) == 5 else []
-        if not (device.startswith("/dev/") or device == "new") or device in devices:
+        if not (device.startswith("/dev/") or device == "new") or (device != "new" and device in devices):
             raise ValueError(f"Line {number}: invalid or duplicate device")
         if (mount != "none" and (not mount.startswith("/") or ".." in mount.split("/"))) or (mount in mounts and mount != "none"):
             raise ValueError(f"Line {number}: invalid or duplicate mountpoint")
@@ -80,7 +80,8 @@ def parse_manual_partitions(text: str) -> list[dict[str, Any]]:
             raise ValueError(f"Line {number}: unsupported filesystem")
         if not set(flags).issubset({"esp", "boot", "xbootldr", "format", "noformat", "compress", "nodatacow"}):
             raise ValueError(f"Line {number}: unsupported partition flag")
-        devices.add(device)
+        if device != "new":
+            devices.add(device)
         if mount != "none":
             mounts.add(mount)
         result.append({
