@@ -13,7 +13,7 @@ import subprocess
 
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.screen import Screen
+from textual.screen import ModalScreen
 from textual.widgets import (
     Button, Footer, Header, Input, Label, ListItem, ListView, Select,
     Static, TextArea,
@@ -173,7 +173,7 @@ FIELD_SPECS: dict[str, list[tuple[str, str, Any, Any]]] = {
 }
 
 
-class EditorScreen(Screen[dict[str, Any] | None]):
+class EditorScreen(ModalScreen[dict[str, Any] | None]):
     """Reusable Archinstall-style submenu with form fields and a preview footer."""
 
     CSS = """
