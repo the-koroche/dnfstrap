@@ -152,6 +152,28 @@ class SettingValueScreen(ModalScreen[Any]):
                 yield Button("Done", id="done", variant="primary")
                 yield Button("Cancel", id="cancel")
 
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+    def action_toggle_current(self) -> None:
+        if self.option["kind"] == "multi":
+            listing = self.query_one("#value-list", ListView)
+            if listing.index is not None:
+                self.toggle_index(listing.index)
+
+    def toggle_index(self, index: int) -> None:
+        choices = self.option["choices"]
+        if index < 0 or index >= len(choices):
+            return
+        label, value = choices[index]
+        if value in self.selected:
+            self.selected.remove(value)
+        else:
+            self.selected.add(value)
+        self.query_one("#value-list", ListView).children[index].query_one(Label).update(
+            self._choice_label(value, label)
+        )
+
     def _choice_label(self, value: str, label: str) -> str:
         return f"[{'x' if value in self.selected else ' '}] {label}"
 
@@ -170,11 +192,7 @@ class SettingValueScreen(ModalScreen[Any]):
         choices = self.option["choices"]
         label, value = choices[index]
         if self.option["kind"] == "multi":
-            if value in self.selected:
-                self.selected.remove(value)
-            else:
-                self.selected.add(value)
-            event.list_view.children[index].query_one(Label).update(self._choice_label(value, label))
+            self.toggle_index(index)
         else:
             self.dismiss(value)
 
@@ -227,6 +245,9 @@ class SettingsMenuScreen(ModalScreen[dict[str, Any] | None]):
                 yield Button("Save", id="save", variant="primary")
                 yield Button("Reset section", id="reset")
                 yield Button("Cancel", id="cancel")
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
 
     def on_mount(self) -> None:
         self.refresh_rows()
