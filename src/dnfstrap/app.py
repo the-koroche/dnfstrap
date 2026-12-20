@@ -199,7 +199,7 @@ class DnfstrapApp(App[None]):
                 with VerticalScroll(classes="page"):
                     yield Label("Package manager", classes="field-label")
                     yield Static("DNF (enabled by default)")
-                    yield Label("Package groups", classes="field-label")
+                    yield Label("Network utilities", classes="field-label")
                     yield Select([("Enabled", "enabled"), ("Disabled", "disabled")], value="enabled", allow_blank=False, id="network-utils")
                     yield Label("Audio", classes="field-label")
                     yield Select([("PipeWire", "pipewire"), ("PulseAudio", "pulseaudio"), ("None", "none")], value="pipewire", allow_blank=False, id="audio")
