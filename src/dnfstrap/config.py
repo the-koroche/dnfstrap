@@ -6,27 +6,45 @@ import os
 import yaml
 
 
-def build_config(*, profile="tty-minimal", hostname="fedora", timezone="UTC",
-                 locale="en_US.UTF-8", packages=None, audio="pipewire",
-                 disk=None, partitioning=None, boot=None, user=None) -> dict[str, Any]:
+def build_config(*, hostname="fedora", timezone="UTC", locale="en_US.UTF-8",
+                 installer_language="en", packages=None, audio="pipewire",
+                 disk=None, partitioning=None, boot=None, user=None,
+                 swap=None, network=None, time_sync=True, package_options=None) -> dict[str, Any]:
+    """Build the versioned, declarative installer configuration.
+
+    Installer UI language is deliberately separate from the installed system locale.
+    """
+    package_options = package_options or {}
     return {
-        "version": 1,
-        "profile": profile,
-        "system": {"hostname": hostname.strip(), "timezone": timezone.strip(), "locale": locale.strip()},
+        "version": 2,
+        "system": {
+            "hostname": hostname.strip(),
+            "locale": locale.strip(),
+            "timezone": timezone.strip(),
+            "time_sync": bool(time_sync),
+        },
+        "installer": {"language": installer_language},
         "storage": {
             "disk": disk or {"device": None, "identity": None},
             "partitioning": partitioning or {
                 "mode": "guided", "table": "gpt", "layout": "efi-root",
-                "filesystem": "btrfs", "swap": "none",
-                "encryption": {"enabled": False, "type": "luks2", "password": {"source": "prompt"}},
+                "filesystem": "btrfs", "compression": "zstd", "snapshots": "none",
+                "swap": "none", "encryption": {"enabled": False, "type": "luks2",
+                "password": {"source": "prompt"}},
                 "lvm": {"enabled": False, "volume_group": "fedora"},
-                "manual_partitions": [],
+                "partitions": [], "mount_root": None,
             },
+            "swap": swap or {"type": "none"},
         },
         "boot": boot or {"mode": "uefi", "loader": "grub", "secure_boot": "auto"},
-        "users": user or {"root": {"enabled": False, "password": {"source": "prompt"}}, "accounts": []},
-        "packages": packages or [],
-        "audio": {"provider": audio},
+        "users": user or {"root": {"enabled": False, "password": {"source": "disabled"}}, "accounts": []},
+        "network": network or {"hostname": hostname.strip(), "dhcp": True, "wireless": {"enabled": False}},
+        "packages": {
+            "manager": "dnf",
+            "groups": package_options,
+            "additional": list(packages or []),
+            "audio": audio,
+        },
     }
 
 
