@@ -206,7 +206,7 @@ class DnfstrapApp(App[None]):
         editor = self.query_one("#manual-partitions", TextArea)
         existing = [line.strip() for line in editor.text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
         try:
-            parse_manual_partitions("\\n".join(existing + [line]))
+            parse_manual_partitions("\n".join(existing + [line]))
         except ValueError as exc:
             # Incomplete layouts are allowed while editing; validate each new row independently.
             if "must include a root" not in str(exc):
@@ -228,7 +228,7 @@ class DnfstrapApp(App[None]):
             if candidate[1].lower() == "rest" and any(row.split()[1].lower() == "rest" for row in existing):
                 self.notify("Only one partition may consume the remaining space.", title="Invalid partition", severity="error")
                 return
-        editor.text = editor.text.rstrip() + "\\n" + line + "\\n"
+        editor.text = editor.text.rstrip() + "\n" + line + "\n"
         self.query_one("#partition-mount", Input).value = ""
         self.query_one("#partition-size", Input).value = ""
         self.notify(f"Added {line}", title="Manual layout")
@@ -299,6 +299,8 @@ class DnfstrapApp(App[None]):
                                          ("LUKS", luks_pw, luks_confirm)]:
                 if first != second: raise ValueError(f"{label} password confirmation does not match.")
             secrets = {}
+            for account in config["users"]["accounts"]:
+                account["password"] = {"source": "credentials", "key": "user_password"} if user_pw else {"source": "prompt"}
             if user_pw: secrets["user_password"] = user_pw
             if root_enabled and root_pw: secrets["root_password"] = root_pw
             if luks_enabled:
@@ -311,9 +313,6 @@ class DnfstrapApp(App[None]):
                 vault_confirm = self.query_one("#creds-passphrase-confirm", Input).value
                 if not vault_pw or vault_pw != vault_confirm:
                     raise ValueError("Set and confirm the credentials-file encryption passphrase.")
-                for account in config["users"]["accounts"]:
-                    account["password"] = {"source": "credentials", "key": "user_password"} if user_pw else {"source": "prompt"}
-                if root_enabled and not root_pw: config["users"]["root"]["password"] = {"source": "prompt"}
                 config_path = write_config(config, Path.cwd() / "dnfstrap.yaml")
                 creds_path = write_credentials(secrets, Path.cwd() / "dnfstrap.credentials.enc", vault_pw)
                 self.notify(f"Created {config_path.name} and {creds_path.name}", title="Configuration saved")
