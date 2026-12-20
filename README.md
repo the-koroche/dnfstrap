@@ -33,9 +33,11 @@ The current application is still configuration-only:
 
 - Disk discovery uses read-only `lsblk`.
 - Partition plans are validated and serialized, but never applied.
-- No partitioning, formatting, encryption, mounting, package installation, user creation, or bootloader installation is performed.
+- No partitioning, formatting, encryption, mounting, package installation, account creation, or bootloader installation is performed.
 - The Install menu entry is a placeholder until the Fedora installation backend exists.
-- Passwords are represented as prompt references; this UI revision does not write plaintext passwords or create a credentials vault.
+- Authentication follows Archinstall's root-password, user-account manager, and U2F setup structure. Usernames are validated; accounts can be added, removed, and promoted/demoted for sudo.
+- Passwords are held in memory during the session and, when saving, written only to a separate authenticated encrypted credentials vault. The YAML stores vault key references, never plaintext passwords. A vault passphrase is requested at save time and is not retained.
+- U2F/FIDO2 options are configuration preferences only in this revision: hardware discovery and PAM integration are not performed.
 
 Before an eventual executor changes storage, it must revalidate device identity (prefer WWN/serial), detect mounted/in-use devices, show the complete proposed partition plan, and require explicit confirmation immediately before destructive operations. Non-interactive execution must require explicit destructive-operation consent.
 
