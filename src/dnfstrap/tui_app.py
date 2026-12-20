@@ -21,7 +21,7 @@ from textual.widgets import (
 
 from .config import build_config, dump_config, write_config
 from .disk_screens import DiskConfigurationScreen
-from .settings_screens import SettingsMenuScreen
+from .settings_screens import SECTIONS, SettingsMenuScreen
 
 
 def discover_disks() -> list[dict[str, Any]]:
@@ -371,7 +371,23 @@ class DnfstrapApp(App[None]):
             mode = data.get("partition_mode", "guided")
             return f"Target: {device}\nMode: {mode}\nFilesystem: {data.get('filesystem', 'btrfs')}\nEncryption: {data.get('encryption', 'none')}\n\nDisk operations are not executed."
         if key == "authentication":
-            return data.get("0", "No regular users configured") or "No regular users configured"
+            users = data.get("users", data.get("0", ""))
+            return users or "No regular users configured"
+        if key in SECTIONS:
+            lines = []
+            for option in SECTIONS[key]:
+                value = data.get(option["id"], option.get("default"))
+                if option["kind"] == "multi":
+                    shown = ", ".join(value) if value else "None"
+                elif option["kind"] == "textarea":
+                    count = len([line for line in str(value or "").splitlines() if line.strip()])
+                    shown = f"{count} entries" if count else "Not set"
+                elif option["kind"] == "select":
+                    shown = next((label for label, item in option["choices"] if item == value), str(value))
+                else:
+                    shown = str(value) if value not in (None, "") else "Not set"
+                lines.append(f"{option['label']}: {shown}")
+            return "\\n".join(lines)
         if key in {"save", "install", "abort"}:
             return {
                 "save": "Writes dnfstrap.yaml to the current directory.",
@@ -496,6 +512,9 @@ class DnfstrapApp(App[None]):
             hostname=hostname,
             timezone=get("timezone", 0, "UTC"),
             locale=locale,
+            keyboard_layout=self.settings.get("locales", {}).get("keymap", "us"),
+            locale_encoding=self.settings.get("locales", {}).get("encoding", "UTF-8"),
+            console_font=self.settings.get("locales", {}).get("console_font", "default"),
             packages=[p.strip() for p in get("packages", 0, "vim\ngit\ncurl").splitlines() if p.strip()],
             audio=get("applications", 0, "pipewire"),
             disk={
@@ -520,11 +539,14 @@ class DnfstrapApp(App[None]):
                 "partitions": partitions,
                 "mount_root": disk.get("mount_root", "/mnt/sysroot") if mode == "mountpoint" else None,
             },
-            swap={"type": get("swap", 0, "zram"), "size": get("swap", 1, "8GiB"), "algorithm": get("swap", 2, "zstd")},
+            swap={"type": get("swap", 0, "zram"), "size": get("swap", 1, "8GiB"), "algorithm": get("swap", 2, "zstd"), "priority": self.settings.get("swap", {}).get("priority", "100")},
             boot={
                 "mode": get("boot", 0, "uefi"),
                 "loader": get("boot", 1, "grub"),
                 "secure_boot": get("boot", 2, "auto"),
+                "uki": self.settings.get("boot", {}).get("uki", "false") == "true",
+                "removable": self.settings.get("boot", {}).get("removable", "false") == "true",
+                "plymouth": self.settings.get("boot", {}).get("plymouth", "false") == "true",
             },
             user={
                 "root": {"enabled": root_enabled, "password": {"source": "prompt" if root_enabled else "disabled"}},
@@ -554,7 +576,7 @@ class DnfstrapApp(App[None]):
                 "firewall": get("applications", 3, "firewalld"),
                 "power_management": get("applications", 4, "default"),
                 "kernels": [x.strip() for x in get("kernels", 0, "kernel\nkernel-core\nkernel-modules").splitlines() if x.strip()],
-                "firmware": [x.strip() for x in get("firmware", 0, "").splitlines() if x.strip()],
+                "firmware": [x.strip() for x in (get("firmware", 0, "") + "\\n" + self.settings.get("firmware", {}).get("extra_firmware", "")).splitlines() if x.strip()],
                 "repositories": self.settings.get("repositories", {}),
                 "dnf_color": get("dnf", 4, "true") == "true",
                 "dnf_metadata_timer": get("dnf", 5, "86400"),
