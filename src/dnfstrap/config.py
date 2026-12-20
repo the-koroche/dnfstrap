@@ -7,7 +7,8 @@ import yaml
 
 
 def build_config(*, hostname="fedora", timezone="UTC", locale="en_US.UTF-8",
-                 installer_language="en", packages=None, audio="pipewire",
+                 installer_language="en", keyboard_layout="us", locale_encoding="UTF-8",
+                 console_font="default", packages=None, audio="pipewire",
                  disk=None, partitioning=None, boot=None, user=None,
                  swap=None, network=None, time_sync=True, package_options=None) -> dict[str, Any]:
     """Build the versioned, declarative installer configuration.
@@ -22,6 +23,9 @@ def build_config(*, hostname="fedora", timezone="UTC", locale="en_US.UTF-8",
             "locale": locale.strip(),
             "timezone": timezone.strip(),
             "time_sync": bool(time_sync),
+            "keyboard_layout": keyboard_layout,
+            "locale_encoding": locale_encoding,
+            "console_font": console_font,
         },
         "installer": {"language": installer_language},
         "storage": {
