@@ -40,6 +40,11 @@ def _normalize_flags(value: Any) -> list[str]:
 
 
 class ChoiceScreen(ModalScreen[str | None]):
+    BINDINGS = [("escape", "cancel", "Back")]
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
     CSS = """
     ChoiceScreen { align: center middle; }
     #choice-frame { width: 76%; max-height: 85%; border: round $primary; background: $surface; padding: 1 2; }
@@ -76,6 +81,11 @@ class ChoiceScreen(ModalScreen[str | None]):
 
 
 class PartitionEditorScreen(ModalScreen[dict[str, Any] | None]):
+    BINDINGS = [("escape", "cancel", "Back")]
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
     CSS = """
     PartitionEditorScreen { align: center middle; }
     #partition-frame { width: 78%; height: 88%; border: round $primary; background: $surface; padding: 1 2; }
@@ -135,6 +145,11 @@ class PartitionEditorScreen(ModalScreen[dict[str, Any] | None]):
 
 class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
     """Interactive partition list. Selecting a free extent creates a proposed partition."""
+    BINDINGS = [("escape", "cancel", "Back")]
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
     CSS = """
     PartitioningScreen { align: center middle; }
     #partitioning-frame { width: 94%; height: 92%; border: round $primary; background: $surface; padding: 1 2; }
@@ -356,6 +371,11 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
 
 class DiskConfigurationScreen(ModalScreen[dict[str, Any] | None]):
     """Top-level disk submenu matching Archinstall's menu hierarchy."""
+    BINDINGS = [("escape", "cancel", "Back")]
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
     CSS = """
     DiskConfigurationScreen { align: center middle; }
     #disk-config-frame { width: 92%; height: 90%; border: round $primary; background: $surface; padding: 1 2; }
