@@ -59,7 +59,7 @@ def parse_manual_partitions(text: str) -> list[dict[str, str]]:
             raise ValueError(f"Line {number}: invalid or duplicate mountpoint")
         if size.lower() != "existing" and size.lower() != "rest" and not size.lower().endswith(("gib", "mib")):
             raise ValueError(f"Line {number}: size must be GiB, MiB, rest, or existing")
-        if fs not in {"ext4", "btrfs", "xfs", "vfat", "swap", "ntfs", "exfat"}:
+        if fs not in {"ext4", "btrfs", "xfs", "vfat", "swap", "ntfs", "exfat", "unknown"}:
             raise ValueError(f"Line {number}: unsupported filesystem")
         if not set(flags).issubset({"esp", "boot", "format", "noformat"}):
             raise ValueError(f"Line {number}: flags may be esp, boot, format, noformat")
@@ -150,7 +150,7 @@ class DnfstrapApp(App[None]):
                     yield Input(placeholder="Device path (or 'new')", id="partition-device")
                     yield Input(placeholder="Mountpoint: /, /home, /boot/efi, or none", id="partition-mount")
                     yield Input(placeholder="Size: 1GiB, 40GiB, rest, existing", id="partition-size")
-                    yield Select([("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs"), ("FAT32 / ESP", "vfat"), ("Swap", "swap"), ("NTFS", "ntfs"), ("exFAT", "exfat")], value="btrfs", allow_blank=False, id="partition-fs")
+                    yield Select([("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs"), ("FAT32 / ESP", "vfat"), ("Swap", "swap"), ("NTFS", "ntfs"), ("exFAT", "exfat"), ("Unknown / preserve", "unknown")], value="btrfs", allow_blank=False, id="partition-fs")
                     yield Input(placeholder="Flags: esp,boot,format (optional)", id="partition-flags")
                     with Horizontal():
                         yield Button("Add partition", id="add-partition")
@@ -285,9 +285,9 @@ class DnfstrapApp(App[None]):
         for part in disk["partitions"]:
             mounts = [m for m in part.get("mountpoints", []) if m]
             mount = mounts[0] if mounts else "none"
-            fs = part.get("filesystem") or "ext4"
+            fs = part.get("filesystem") or "unknown"
             if fs not in {"ext4", "btrfs", "xfs", "vfat", "swap", "ntfs", "exfat"}:
-                fs = "ext4"
+                fs = "unknown"
             rows.append(f'{part["device"]} {mount} existing {fs} noformat')
         self.set_partition_rows(rows)
         self.notify(f"Loaded {len(rows)} existing partition(s) for editing.", title="Read-only partition scan")
