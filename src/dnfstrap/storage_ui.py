@@ -82,8 +82,10 @@ class CreateStorageDialog(StorageModalScreen[dict[str, str] | None]):
             yield Static(f"Create {self.kind}")
             with VerticalScroll(id="create-storage-fields"):
                 if self.kind == "Volume":
+                    yield Label("Parent disk / volume group", classes="storage-form-label")
+                    yield Input(placeholder="/dev/sda or /dev/fedora", id="parent")
                     yield Label("Device path (new or existing)", classes="storage-form-label")
-                    yield Input(placeholder="/dev/sda2", id="device")
+                    yield Input(placeholder="/dev/sda2 or /dev/fedora/root", id="device")
                     yield Label("Operation", classes="storage-form-label")
                     yield Select([("Create new partition", "create"), ("Keep existing", "preserve"), ("Format existing", "format")], value="create", allow_blank=False, id="action")
                     yield Label("Size", classes="storage-form-label")
@@ -92,6 +94,8 @@ class CreateStorageDialog(StorageModalScreen[dict[str, str] | None]):
                     yield Select(FILESYSTEMS, value="btrfs", allow_blank=False, id="filesystem")
                     yield Label("Mountpoint", classes="storage-form-label")
                     yield Input(placeholder="/, /home, /boot, swap…", id="mountpoint")
+                    yield Label("Partition flags (comma-separated)", classes="storage-form-label")
+                    yield Input(placeholder="boot, esp", id="flags")
                 elif self.kind == "LUKS":
                     yield Label("Backing device", classes="storage-form-label")
                     yield Input(placeholder="/dev/sda2", id="device")
@@ -114,7 +118,7 @@ class CreateStorageDialog(StorageModalScreen[dict[str, str] | None]):
             self.dismiss(None)
             return
         result: dict[str, str] = {"kind": self.kind.lower()}
-        for key in ("device", "name", "size", "mountpoint"):
+        for key in ("parent", "device", "name", "size", "mountpoint", "flags"):
             try:
                 result[key] = self.query_one(f"#{key}", Input).value.strip()
             except Exception:
