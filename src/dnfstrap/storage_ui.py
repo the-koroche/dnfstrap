@@ -338,9 +338,11 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             parent_path = item.get("parent") or ""
             parent_node = nodes.get(parent_path, tree.root)
             node = parent_node.add(label, data=index)
-            node.allow_expand = False
             nodes[item.get("device") or device] = node
 
+        for node in nodes.values():
+            if node.children:
+                node.expand()
         if tree.root.children:
             tree.root.expand()
         if self.storage_layout:
