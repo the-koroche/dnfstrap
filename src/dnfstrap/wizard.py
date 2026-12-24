@@ -40,7 +40,7 @@ PAGES: list[dict[str, Any]] = [
         "description": "Choose the installation target and edit its storage layout. The editor currently keeps an in-memory draft only.",
         "fields": [
             {"id": "install_target", "label": "Installation target", "kind": "select", "choices": [("Physical disk", "disk"), ("Existing mountpoints", "mountpoints"), ("Directory (bootstrap)", "directory")], "default": "disk"},
-            {"id": "target_disk", "label": "Target disk (example: /dev/nvme0n1)", "kind": "input", "default": "", "visible_if": {"install_target": "disk"}},
+            {"id": "target_disk", "label": "Target disk", "kind": "disk_select", "default": "", "visible_if": {"install_target": "disk"}},
             {"id": "bootstrap_directory", "label": "Bootstrap directory", "kind": "input", "default": "/mnt/fedora-root", "visible_if": {"install_target": "directory"}},
             {"id": "mountpoints", "label": "Existing mountpoints (one per line, e.g. /dev/sda2 /)", "kind": "textarea", "default": "", "visible_if": {"install_target": "mountpoints"}},
         ],
@@ -289,6 +289,8 @@ class WizardPage(WizardScreen):
                         kind = field["kind"]
                         if kind == "select":
                             yield Select(field["choices"], value=value, allow_blank=False, id=widget_id)
+                        elif kind == "disk_select":
+                            yield Select([("Scanning disks…", "")], value="", allow_blank=True, id=widget_id)
                         elif kind == "checkbox":
                             yield Checkbox("Enabled", value=bool(value), id=widget_id)
                         elif kind == "multi":
@@ -299,7 +301,9 @@ class WizardPage(WizardScreen):
                         else:
                             yield Input(value=str(value or ""), id=widget_id)
                         if self.index == 1 and key == "target_disk":
-                            yield Button("Partition Disk...", id="partition-editor", variant="primary")
+                            with Horizontal():
+                                yield Button("Refresh disks", id="refresh-disks")
+                                yield Button("Partition Disk...", id="partition-editor", variant="primary")
             with Horizontal(id="page-actions"):
                 yield Button("Back", id="back")
                 yield Button("Continue", id="next", variant="primary")
@@ -310,6 +314,32 @@ class WizardPage(WizardScreen):
 
     def on_mount(self) -> None:
         self.refresh_field_visibility()
+        if self.index == 1:
+            self.scan_target_disks()
+
+    def scan_target_disks(self) -> None:
+        from .storage_ui import scan_physical_disks
+
+        selector = self.query_one("#field-target_disk", Select)
+        previous = str(selector.value) if selector.value is not Select.BLANK else self.values.get("target_disk", "")
+        try:
+            disks = scan_physical_disks()
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            selector.set_options([("Disk scan failed — use Refresh to retry", "")])
+            selector.value = Select.BLANK
+            self.notify(f"Unable to scan disks: {error}", severity="error", timeout=8)
+            return
+        options = [(label, path) for label, path in disks]
+        if not options:
+            options = [("No physical disks detected", "")]
+        selector.set_options(options)
+        available = {path for _, path in disks}
+        if previous in available:
+            selector.value = previous
+        elif self.values.get("target_disk") in available:
+            selector.value = self.values["target_disk"]
+        else:
+            selector.value = Select.BLANK
 
     def on_select_changed(self, event: Select.Changed) -> None:
         self.refresh_field_visibility()
@@ -328,8 +358,9 @@ class WizardPage(WizardScreen):
         for field in self.definition["fields"]:
             key, kind = field["id"], field["kind"]
             widget_id = f"field-{key}"
-            if kind == "select":
-                result[key] = self.query_one(f"#{widget_id}", Select).value
+            if kind in ("select", "disk_select"):
+                selected = self.query_one(f"#{widget_id}", Select).value
+                result[key] = "" if selected is Select.BLANK else selected
             elif kind == "checkbox":
                 result[key] = self.query_one(f"#{widget_id}", Checkbox).value
             elif kind == "textarea":
@@ -345,7 +376,9 @@ class WizardPage(WizardScreen):
             self.values["storage_layout"] = result
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "partition-editor":
+        if event.button.id == "refresh-disks":
+            self.scan_target_disks()
+        elif event.button.id == "partition-editor":
             if self.collect().get("install_target") != "disk":
                 return
             current = self.collect()
