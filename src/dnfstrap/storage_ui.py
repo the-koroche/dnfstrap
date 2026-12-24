@@ -210,7 +210,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
 
     def __init__(self, layout: list[dict[str, str]] | None, disk: str):
         super().__init__()
-        self.layout = [dict(item) for item in (layout or [])]
+        self.storage_layout = [dict(item) for item in (layout or [])]
         self.disk = disk or "(no target disk selected)"
 
     def compose(self) -> ComposeResult:
@@ -242,14 +242,14 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
     def refresh_layout(self) -> None:
         lines = [f"Disk  {self.disk}"]
         choices: list[tuple[str, str]] = []
-        if not self.layout:
+        if not self.storage_layout:
             lines.extend(["└── No storage objects in this draft.", "", "Use Create to add a Volume, LUKS container or LVM group."])
         else:
             depths: list[int] = []
-            for index, item in enumerate(self.layout):
+            for index, item in enumerate(self.storage_layout):
                 parent = item.get("parent") or item.get("device", "")
                 parent_index = None
-                for candidate_index, candidate in enumerate(self.layout[:index]):
+                for candidate_index, candidate in enumerate(self.storage_layout[:index]):
                     candidate_name = candidate.get("name", "")
                     candidate_device = candidate.get("device", "")
                     if parent and parent in (candidate_name, candidate_device, f"/dev/mapper/{candidate_name}"):
@@ -260,7 +260,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
                 label = item.get("name") or item.get("device") or f"{kind} {index + 1}"
                 details = [item.get("device", ""), item.get("size", ""), item.get("filesystem", ""), item.get("mountpoint", "")]
                 suffix = " · ".join(part for part in details if part and part != label)
-                prefix = "    " * (depth - 1) + ("└── " if index == len(self.layout) - 1 else "├── ")
+                prefix = "    " * (depth - 1) + ("└── " if index == len(self.storage_layout) - 1 else "├── ")
                 lines.append(f"{prefix}{label}  [{kind.upper()}]" + (f"  {suffix}" if suffix else ""))
                 choices.append((f"{label} · {kind.upper()}", str(index)))
         self.query_one("#storage-tree", Static).update("\n".join(lines))
@@ -274,20 +274,20 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
         if value is Select.BLANK or value is None:
             return None
         index = int(str(value))
-        if 0 <= index < len(self.layout):
-            return index, self.layout[index]
+        if 0 <= index < len(self.storage_layout):
+            return index, self.storage_layout[index]
         return None
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         action = event.button.id
         if action in ("cancel", "done"):
-            self.dismiss(None if action == "cancel" else self.layout)
+            self.dismiss(None if action == "cancel" else self.storage_layout)
         elif action == "create":
             self.app.push_screen(CreateStorageMenu(), callback=self.create_menu_result)
         elif action == "delete":
             selected = self.selected_item()
             if selected:
-                self.layout.pop(selected[0])
+                self.storage_layout.pop(selected[0])
                 self.refresh_layout()
                 self.notify("Removed from the draft. No disk was changed.")
         elif action in ("rename", "format", "resize", "mountpoint"):
@@ -311,11 +311,11 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
 
     def create_result(self, result: dict[str, str] | None) -> None:
         if result:
-            self.layout.append(result)
+            self.storage_layout.append(result)
             self.refresh_layout()
             self.notify(f"{result['kind'].upper()} added to the draft. No disk was changed.")
 
     def property_result(self, index: int, result: dict[str, str] | None) -> None:
-        if result and index < len(self.layout):
-            self.layout[index].update(result)
+        if result and index < len(self.storage_layout):
+            self.storage_layout[index].update(result)
             self.refresh_layout()
