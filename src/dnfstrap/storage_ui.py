@@ -27,7 +27,7 @@ def scan_physical_disks() -> list[tuple[str, str]]:
 
     disks: list[tuple[str, str]] = []
     for device in payload.get("blockdevices", []):
-        name = str(device.get("name") or "")
+        name = str(device.get("name") or "").rsplit("/", 1)[-1]
         if device.get("type") != "disk" or not device.get("path"):
             continue
         if name.startswith(("zram", "loop", "ram")):
