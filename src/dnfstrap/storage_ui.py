@@ -342,11 +342,13 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
         for index, item in enumerate(self.storage_layout):
             kind = item.get("kind", "volume")
             device = item.get("device") or item.get("name") or f"{kind} {index + 1}"
-            size = item.get("size") or "—"
-            filesystem = item.get("filesystem") or "—"
-            mountpoint = item.get("mountpoint") or "—"
+            size = item.get("size") or ""
+            filesystem = item.get("filesystem") or ""
+            mountpoint = item.get("mountpoint") or ""
             display_kind = self.display_kind(kind)
-            label = f"{device} - {size} - {filesystem} - {mountpoint} - {display_kind}"
+            label = " · ".join(
+                part for part in (device, size, filesystem, mountpoint, display_kind) if part
+            )
             parent_path = item.get("parent") or ""
             parent_node = nodes.get(parent_path, tree.root)
             node = parent_node.add(label, data=index)
