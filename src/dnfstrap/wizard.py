@@ -223,11 +223,11 @@ class WelcomeScreen(ModalScreen):
 class WizardPage(ModalScreen):
     BINDINGS = [("escape", "go_back", "Back")]
     CSS = """
-    WizardPage { align: left top; }
-    #page-shell { width: 100%; height: 1fr; min-height: 1; padding: 1 3; }
+    #page-shell { height: 1fr; padding: 1 3; }
     #page-heading { text-style: bold; color: $text; }
     #page-description { color: $text-muted; margin-bottom: 1; }
-    #page-fields { width: 100%; height: 1fr; min-height: 1; border: round $primary; padding: 1 2; scrollbar-visibility: visible; }
+    #page-fields { height: 1fr; border: round $primary; padding: 1 2; }
+    .field-row { width: 1fr; height: auto; }
     .field-label { margin-top: 1; color: $text; }
     .field-help { color: $text-muted; }
     #page-actions { height: auto; margin-top: 1; }
@@ -250,7 +250,7 @@ class WizardPage(ModalScreen):
                 for field in self.definition["fields"]:
                     key = field["id"]
                     value = self.values.get(key, field.get("default"))
-                    with Vertical(id=f"field-row-{key}"):
+                    with Vertical(id=f"field-row-{key}", classes="field-row"):
                         yield Label(field["label"], classes="field-label")
                         widget_id = f"field-{key}"
                         kind = field["kind"]
@@ -322,9 +322,8 @@ class WizardPage(ModalScreen):
 
 class ReviewScreen(ModalScreen):
     CSS = """
-    ReviewScreen { align: left top; }
-    ReviewScreen #review-shell { width: 100%; height: 1fr; min-height: 1; padding: 1 3; }
-    #review-content { width: 100%; height: 1fr; min-height: 1; border: round $primary; padding: 1 2; scrollbar-visibility: visible; }
+    ReviewScreen #review-shell { height: 1fr; padding: 1 3; }
+    #review-content { height: 1fr; border: round $primary; padding: 1 2; }
     #review-actions { height: auto; margin-top: 1; }
     #review-actions Button { min-width: 16; }
     .muted { color: $text-muted; }
