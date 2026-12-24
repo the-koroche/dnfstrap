@@ -331,7 +331,7 @@ class WizardPage(WizardScreen):
             selector.clear()
             self.notify(f"Unable to scan disks: {error}", severity="error", timeout=8)
             return
-        options = [(label, path) for label, path in disks]
+        options = [("Select a disk...", "")] + [(label, path) for label, path in disks]
         if not options:
             options = [("No physical disks detected", "")]
         selector.set_options(options)
@@ -341,7 +341,7 @@ class WizardPage(WizardScreen):
         elif self.values.get("target_disk") in available:
             selector.value = self.values["target_disk"]
         else:
-            selector.value = Select.BLANK
+            selector.value = ""
 
     def on_select_changed(self, event: Select.Changed) -> None:
         self.refresh_field_visibility()
