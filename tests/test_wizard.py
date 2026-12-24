@@ -58,3 +58,24 @@ def test_interface_messages_have_english_fallback():
 
     assert messages
     assert "welcome.title" in messages
+
+
+def test_field_visibility_supports_single_and_multiple_conditions():
+    from dnfstrap.wizard import field_is_visible
+
+    assert field_is_visible(
+        {"visible_if": {"install_target": "disk", "filesystem": "btrfs"}},
+        {"install_target": "disk", "filesystem": "btrfs"},
+    )
+    assert not field_is_visible(
+        {"visible_if": {"install_target": "disk", "filesystem": "btrfs"}},
+        {"install_target": "directory", "filesystem": "btrfs"},
+    )
+    assert field_is_visible(
+        {"visible_if": {"network_mode": ["copy_current", "default"]}},
+        {"network_mode": "default"},
+    )
+    assert not field_is_visible(
+        {"visible_if": {"network_mode": ["copy_current", "default"]}},
+        {"network_mode": "offline"},
+    )
