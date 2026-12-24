@@ -1,4 +1,4 @@
-"""Archinstall-style authentication and user-management screens.
+"""Authentication and user-management screens.
 
 Credentials remain in memory until the user explicitly saves an encrypted vault.
 No account or PAM changes are made by this module.
