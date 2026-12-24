@@ -210,8 +210,6 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
                     yield Label("Partition flags (comma-separated)", classes="storage-form-label")
                     yield Input(placeholder="boot, esp", id="flags")
                 elif self.kind == "LUKS":
-                    yield Label("Backing device", classes="storage-form-label")
-                    yield Input(placeholder="/dev/sda2", id="device")
                     yield Label("Mapper name", classes="storage-form-label")
                     yield Input(placeholder="cryptroot", id="name")
                     yield Label("Container type", classes="storage-form-label")
@@ -514,10 +512,39 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             result["device"] = device
             result["parent"] = parent_device
 
+        elif result.get("kind") == "luks":
+            if selected_parent is None:
+                self.notify("Select a backing volume before creating a LUKS container.", severity="warning")
+                return
+
+            backing_device = selected_parent.get("device", "")
+            parent_kind = selected_parent.get("kind", "")
+            if not backing_device or parent_kind not in {"partition", "volume", "lvm", "lv"}:
+                self.notify("Select a partition or logical volume to use as the LUKS backing device.", severity="warning")
+                return
+
+            mapper_name = result.get("name", "").strip()
+            if not mapper_name:
+                mapper_name = self.next_luks_mapper_name()
+            result["name"] = mapper_name
+            result["backing_device"] = backing_device
+            result["parent"] = backing_device
+            result["device"] = f"/dev/mapper/{mapper_name}"
+
         self.storage_layout.append(result)
         self.has_local_edits = True
         self.refresh_layout()
         self.notify(f"{result['kind'].upper()} added to the draft. No disk was changed.")
+
+    def next_luks_mapper_name(self) -> str:
+        used = {
+            item.get("device", "")
+            for item in self.storage_layout
+        }
+        number = 1
+        while f"/dev/mapper/cryptroot{number}" in used:
+            number += 1
+        return f"cryptroot{number}"
 
     def next_partition_device(self, disk: str) -> str:
         import re
