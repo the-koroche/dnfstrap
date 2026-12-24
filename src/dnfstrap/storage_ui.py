@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from typing import Any
 
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -50,6 +51,68 @@ def scan_physical_disks() -> list[tuple[str, str]]:
             label += " · read-only"
         disks.append((label, path))
     return disks
+
+
+
+def _format_size(value: Any) -> str:
+    size = float(value or 0)
+    units = ("B", "KiB", "MiB", "GiB", "TiB", "PiB")
+    unit_index = 0
+    while size >= 1024 and unit_index < len(units) - 1:
+        size /= 1024
+        unit_index += 1
+    return f"{size:.1f} {units[unit_index]}"
+
+
+def scan_disk_layout(disk: str) -> list[dict[str, str]]:
+    """Read a disk and its descendants with lsblk; never modify block devices."""
+    if not disk or not disk.startswith("/dev/"):
+        raise ValueError("Select a valid target disk before opening the storage editor.")
+    command = [
+        "lsblk", "--json", "--bytes", "--paths", "--tree",
+        "--output",
+        "NAME,PATH,TYPE,SIZE,MODEL,TRAN,RM,RO,FSTYPE,FSVER,LABEL,UUID,"
+        "MOUNTPOINTS,PARTLABEL,PARTUUID,PARTTYPE,PARTFLAGS,PKNAME",
+        disk,
+    ]
+    completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=8)
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError as error:
+        raise RuntimeError("lsblk returned invalid JSON") from error
+
+    devices: list[dict[str, str]] = []
+
+    def visit(node: dict[str, Any], parent: str = "") -> None:
+        path = str(node.get("path") or "")
+        kind = str(node.get("type") or "unknown")
+        if path and kind != "disk":
+            entry = {
+                "kind": "partition" if kind == "part" else kind,
+                "device": path,
+                "parent": parent,
+                "name": str(node.get("partlabel") or node.get("label") or path),
+                "size": _format_size(node.get("size")),
+                "filesystem": str(node.get("fstype") or ""),
+                "fs_version": str(node.get("fsver") or ""),
+                "label": str(node.get("label") or ""),
+                "uuid": str(node.get("uuid") or ""),
+                "mountpoint": str(node.get("mountpoints") or ""),
+                "partition_label": str(node.get("partlabel") or ""),
+                "partition_uuid": str(node.get("partuuid") or ""),
+                "partition_type": str(node.get("parttype") or ""),
+                "flags": str(node.get("partflags") or ""),
+                "read_only": "yes" if node.get("ro") else "no",
+                "action": "preserve",
+            }
+            devices.append(entry)
+            parent = path
+        for child in node.get("children") or []:
+            visit(child, parent)
+
+    for root in payload.get("blockdevices") or []:
+        visit(root)
+    return devices
 
 
 FILESYSTEMS = [
@@ -108,9 +171,9 @@ class StoragePropertyDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]
 class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
     CSS = """
     CreateStorageDialog { align: center middle; }
-    #create-storage-card { width: 72; height: auto; max-height: 90%; border: round $primary; padding: 1 2; background: $surface; }
-    #create-storage-fields { height: auto; max-height: 1fr; }
-    #create-storage-actions { height: auto; margin-top: 1; }
+    #create-storage-card { width: 72; height: 90%; max-height: 90%; border: round $primary; padding: 1 2; background: $surface; }
+    #create-storage-fields { height: 1fr; min-height: 3; }
+    #create-storage-actions { height: auto; margin-top: 1; dock: bottom; }
     #create-storage-actions Button { width: 1fr; }
     .storage-form-label { margin-top: 1; }
     """
@@ -205,6 +268,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
     #storage-actions Button { min-width: 12; }
     #storage-footer { height: auto; margin-top: 1; }
     #storage-footer Button { min-width: 16; }
+    #storage-refresh { width: auto; min-width: 12; }
     .storage-muted { color: $text-muted; }
     """
 
@@ -212,6 +276,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
         super().__init__()
         self.storage_layout = [dict(item) for item in (layout or [])]
         self.disk = disk or "(no target disk selected)"
+        self.has_local_edits = False
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
@@ -232,18 +297,32 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
                 yield Button("Resize", id="resize")
                 yield Button("Mountpoint", id="mountpoint")
             with Horizontal(id="storage-footer"):
+                yield Button("Refresh inventory", id="storage-refresh")
                 yield Button("Cancel", id="cancel")
                 yield Button("Done", id="done", variant="primary")
         yield Footer()
 
     def on_mount(self) -> None:
+        if not self.storage_layout and self.disk.startswith("/dev/"):
+            self.refresh_inventory()
+        else:
+            self.refresh_layout()
+
+    def refresh_inventory(self) -> None:
+        if self.has_local_edits:
+            self.notify("Refresh is unavailable after editing this draft; reopen the editor to reload disk data.", severity="warning")
+            return
+        try:
+            self.storage_layout = scan_disk_layout(self.disk)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            self.notify(f"Unable to read disk layout: {error}", severity="error", timeout=8)
         self.refresh_layout()
 
     def refresh_layout(self) -> None:
         lines = [f"Disk  {self.disk}"]
         choices: list[tuple[str, str]] = []
         if not self.storage_layout:
-            lines.extend(["└── No storage objects in this draft.", "", "Use Create to add a Volume, LUKS container or LVM group."])
+            lines.extend(["└── No partitions or storage devices found.", "", "Use Create to add a draft Volume, LUKS container or LVM group."])
         else:
             depths: list[int] = []
             for index, item in enumerate(self.storage_layout):
@@ -258,7 +337,12 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
                 depths.append(depth)
                 kind = item.get("kind", "volume")
                 label = item.get("name") or item.get("device") or f"{kind} {index + 1}"
-                details = [item.get("device", ""), item.get("size", ""), item.get("filesystem", ""), item.get("mountpoint", "")]
+                details = [
+                    item.get("device", ""), item.get("size", ""), item.get("filesystem", ""),
+                    item.get("label", ""), item.get("mountpoint", ""),
+                    f"flags: {item['flags']}" if item.get("flags") else "",
+                    f"UUID: {item['uuid']}" if item.get("uuid") else "",
+                ]
                 suffix = " · ".join(part for part in details if part and part != label)
                 prefix = "    " * (depth - 1) + ("└── " if index == len(self.storage_layout) - 1 else "├── ")
                 lines.append(f"{prefix}{label}  [{kind.upper()}]" + (f"  {suffix}" if suffix else ""))
@@ -280,7 +364,9 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         action = event.button.id
-        if action in ("cancel", "done"):
+        if action == "storage-refresh":
+            self.refresh_inventory()
+        elif action in ("cancel", "done"):
             self.dismiss(None if action == "cancel" else self.storage_layout)
         elif action == "create":
             self.app.push_screen(CreateStorageMenu(), callback=self.create_menu_result)
@@ -288,6 +374,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             selected = self.selected_item()
             if selected:
                 self.storage_layout.pop(selected[0])
+                self.has_local_edits = True
                 self.refresh_layout()
                 self.notify("Removed from the draft. No disk was changed.")
         elif action in ("rename", "format", "resize", "mountpoint"):
@@ -312,10 +399,12 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
     def create_result(self, result: dict[str, str] | None) -> None:
         if result:
             self.storage_layout.append(result)
+            self.has_local_edits = True
             self.refresh_layout()
             self.notify(f"{result['kind'].upper()} added to the draft. No disk was changed.")
 
     def property_result(self, index: int, result: dict[str, str] | None) -> None:
         if result and index < len(self.storage_layout):
             self.storage_layout[index].update(result)
+            self.has_local_edits = True
             self.refresh_layout()
