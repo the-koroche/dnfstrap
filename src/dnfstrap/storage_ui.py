@@ -221,12 +221,33 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
                     yield Input(placeholder="fedora", id="name")
             with Horizontal(id="create-storage-actions"):
                 yield Button("Cancel", id="cancel")
-                yield Button("Create", id="create", variant="primary")
+                yield Button(
+                    "Create",
+                    id="create",
+                    variant="primary",
+                    disabled=self.kind == "Volume",
+                )
         yield Footer()
+
+    def on_mount(self) -> None:
+        self.update_create_button()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "size":
+            self.update_create_button()
+
+    def update_create_button(self) -> None:
+        if self.kind != "Volume":
+            return
+        size = self.query_one("#size", Input).value.strip()
+        self.query_one("#create", Button).disabled = not bool(size)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel":
             self.dismiss(None)
+            return
+        if self.kind == "Volume" and not self.query_one("#size", Input).value.strip():
+            self.update_create_button()
             return
         result: dict[str, str] = {"kind": self.kind.lower()}
         for key in ("name", "size", "mountpoint", "flags"):
