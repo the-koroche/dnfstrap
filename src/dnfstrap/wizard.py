@@ -223,11 +223,11 @@ class WelcomeScreen(ModalScreen):
 class WizardPage(ModalScreen):
     BINDINGS = [("escape", "go_back", "Back")]
     CSS = """
-    WizardPage { }
-    #page-shell { height: 1fr; min-height: 0; padding: 1 3; }
+    WizardPage { align: left top; }
+    #page-shell { width: 100%; height: 1fr; min-height: 1; padding: 1 3; }
     #page-heading { text-style: bold; color: $text; }
     #page-description { color: $text-muted; margin-bottom: 1; }
-    #page-fields { height: 1fr; min-height: 0; overflow-y: auto; border: round $primary; padding: 1 2; }
+    #page-fields { width: 100%; height: 1fr; min-height: 1; border: round $primary; padding: 1 2; scrollbar-visibility: visible; }
     .field-label { margin-top: 1; color: $text; }
     .field-help { color: $text-muted; }
     #page-actions { height: auto; margin-top: 1; }
@@ -322,8 +322,9 @@ class WizardPage(ModalScreen):
 
 class ReviewScreen(ModalScreen):
     CSS = """
-    ReviewScreen #review-shell { height: 1fr; padding: 1 3; }
-    #review-content { height: 1fr; border: round $primary; padding: 1 2; }
+    ReviewScreen { align: left top; }
+    ReviewScreen #review-shell { width: 100%; height: 1fr; min-height: 1; padding: 1 3; }
+    #review-content { width: 100%; height: 1fr; min-height: 1; border: round $primary; padding: 1 2; scrollbar-visibility: visible; }
     #review-actions { height: auto; margin-top: 1; }
     #review-actions Button { min-width: 16; }
     .muted { color: $text-muted; }
