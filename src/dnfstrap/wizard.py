@@ -1,0 +1,384 @@
+"""Guided configuration wizard. This prototype never installs or modifies a system."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+import json
+
+import yaml
+from textual.app import App, ComposeResult
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen
+from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Select, Static, TextArea
+
+
+LOCALE_DIR = Path(__file__).resolve().parent / "locales"
+
+
+def load_messages(language: str) -> dict[str, str]:
+    path = LOCALE_DIR / language / "messages.json"
+    if not path.is_file():
+        path = LOCALE_DIR / "en_US" / "messages.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+PAGES: list[dict[str, Any]] = [
+    {
+        "title": "Installer language",
+        "description": "Choose the language used by the dnfstrap interface. This does not affect the installed system language.",
+        "fields": [
+            {"id": "installer_language", "label": "Language", "kind": "select", "choices": [("English", "en_US")], "default": "en_US"},
+        ],
+    },
+    {
+        "title": "Disk configuration",
+        "description": "Describe the intended storage layout. This is a configuration preview only; no disks are changed or even probed.",
+        "fields": [
+            {"id": "install_target", "label": "Installation target", "kind": "select", "choices": [("Physical disk", "disk"), ("Existing mountpoints", "mountpoints"), ("Directory (bootstrap)", "directory")], "default": "disk"},
+            {"id": "target_disk", "label": "Target disk (example: /dev/nvme0n1)", "kind": "input", "default": ""},
+            {"id": "bootstrap_directory", "label": "Bootstrap directory", "kind": "input", "default": "/mnt/fedora-root"},
+            {"id": "partitioning", "label": "Partitioning method", "kind": "select", "choices": [("Guided", "guided"), ("Manual", "manual"), ("Use existing mountpoints", "existing")], "default": "guided"},
+            {"id": "partition_table", "label": "Partition table", "kind": "select", "choices": [("GPT", "gpt"), ("MBR / DOS", "mbr")], "default": "gpt"},
+            {"id": "filesystem", "label": "Root filesystem", "kind": "select", "choices": [("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs")], "default": "btrfs"},
+            {"id": "btrfs_layout", "label": "Btrfs layout", "kind": "select", "choices": [("Default subvolumes", "default"), ("Single root subvolume", "single"), ("Custom", "custom")], "default": "default"},
+            {"id": "mountpoints", "label": "Mountpoints (one per line, e.g. /dev/sda2 /)", "kind": "textarea", "default": ""},
+            {"id": "use_luks", "label": "Use LUKS2 encryption", "kind": "checkbox", "default": False},
+            {"id": "use_lvm", "label": "Use LVM", "kind": "checkbox", "default": False},
+            {"id": "use_swap", "label": "Configure swap", "kind": "checkbox", "default": True},
+            {"id": "swap_type", "label": "Swap type", "kind": "select", "choices": [("zram", "zram"), ("Partition", "partition"), ("Swap file", "file"), ("None", "none")], "default": "zram"},
+        ],
+    },
+    {
+        "title": "Users & authentication",
+        "description": "Choose how administrative access and regular accounts should be configured. Passwords are deliberately not collected in this UX prototype.",
+        "fields": [
+            {"id": "root_account", "label": "Root account", "kind": "select", "choices": [("Locked", "locked"), ("Enable root account", "enabled")], "default": "locked"},
+            {"id": "root_password_policy", "label": "Root password", "kind": "select", "choices": [("Ask during installation", "prompt"), ("No root password", "none")], "default": "none"},
+            {"id": "users", "label": "User accounts (one username per line)", "kind": "textarea", "default": ""},
+            {"id": "sudo_users", "label": "Users granted sudo / wheel access (one per line)", "kind": "textarea", "default": ""},
+            {"id": "create_home", "label": "Create home directories", "kind": "checkbox", "default": True},
+        ],
+    },
+    {
+        "title": "Time & locale",
+        "description": "These settings apply to the target Fedora system and are independent of the installer interface language.",
+        "fields": [
+            {"id": "timezone", "label": "Time zone (Region/City)", "kind": "input", "default": "UTC"},
+            {"id": "system_locale", "label": "System locale", "kind": "select", "choices": [("English (United States)", "en_US.UTF-8"), ("English (United Kingdom)", "en_GB.UTF-8"), ("Russian", "ru_RU.UTF-8")], "default": "en_US.UTF-8"},
+            {"id": "keyboard_layout", "label": "Keyboard layout", "kind": "input", "default": "us"},
+            {"id": "hardware_clock", "label": "Hardware clock", "kind": "select", "choices": [("UTC", "utc"), ("Local time", "local")], "default": "utc"},
+            {"id": "ntp", "label": "Enable network time synchronization (NTP)", "kind": "checkbox", "default": True},
+        ],
+    },
+    {
+        "title": "Network configuration",
+        "description": "Choose how networking should be prepared in the installed system.",
+        "fields": [
+            {"id": "network_mode", "label": "Network setup", "kind": "select", "choices": [("Copy current Fedora NetworkManager configuration", "copy_current"), ("Use default NetworkManager configuration", "default"), ("Configure without networking", "offline")], "default": "copy_current"},
+            {"id": "network_hostname", "label": "Hostname", "kind": "input", "default": "fedora"},
+            {"id": "network_backend", "label": "Network backend", "kind": "select", "choices": [("NetworkManager", "NetworkManager"), ("systemd-networkd", "systemd-networkd")], "default": "NetworkManager"},
+        ],
+    },
+    {
+        "title": "System components",
+        "description": "Select system services, common network utilities, and optional firmware groups.",
+        "fields": [
+            {"id": "audio", "label": "Audio system", "kind": "select", "choices": [("PipeWire", "pipewire"), ("PulseAudio", "pulseaudio"), ("None", "none")], "default": "pipewire"},
+            {"id": "bluetooth", "label": "Enable Bluetooth", "kind": "checkbox", "default": False},
+            {"id": "cups", "label": "Enable CUPS printing", "kind": "checkbox", "default": False},
+            {"id": "internet_utilities", "label": "Internet utilities", "kind": "select", "choices": [("All — commonly used tools and interface utilities", "all"), ("Default — typical desktop/server tools", "default"), ("Minimal — essential connectivity tools only", "minimal")], "default": "default"},
+            {"id": "firmware", "label": "Firmware packages", "kind": "multi", "choices": [("AMD graphics", "amd-gpu-firmware"), ("Intel graphics", "intel-gpu-firmware"), ("Intel wireless", "iwlwifi-mvm-firmware"), ("Realtek", "realtek-firmware"), ("Atheros", "atheros-firmware"), ("Broadcom", "brcmfmac-firmware"), ("Qualcomm", "qcom-firmware")], "default": []},
+        ],
+    },
+    {
+        "title": "DNF configuration",
+        "description": "Set package manager defaults for the target system. These values are only saved to the configuration file.",
+        "fields": [
+            {"id": "include_dnf", "label": "Include DNF configuration package in the installed system", "kind": "checkbox", "default": True},
+            {"id": "parallel_downloads", "label": "Parallel downloads", "kind": "input", "default": "8"},
+            {"id": "assumeyes", "label": "Prefer yes by default (assumeyes)", "kind": "checkbox", "default": True},
+            {"id": "weak_deps", "label": "Install weak dependencies", "kind": "checkbox", "default": True},
+            {"id": "fastest_mirror", "label": "Prefer the fastest mirror", "kind": "checkbox", "default": True},
+            {"id": "third_party", "label": "Enable Fedora third-party repositories", "kind": "checkbox", "default": False},
+            {"id": "rpm_fusion", "label": "Enable RPM Fusion (free and nonfree)", "kind": "checkbox", "default": False},
+            {"id": "copr_repositories", "label": "COPR repositories (one owner/project per line)", "kind": "textarea", "default": ""},
+            {"id": "extra_repositories", "label": "Additional repository URLs (one per line)", "kind": "textarea", "default": ""},
+        ],
+    },
+]
+
+
+def default_state() -> dict[str, Any]:
+    values: dict[str, Any] = {}
+    for page in PAGES:
+        for field in page["fields"]:
+            values[field["id"]] = field.get("default")
+    return values
+
+
+def build_export(values: dict[str, Any]) -> dict[str, Any]:
+    """Convert wizard values into a versioned, secret-free declarative YAML document."""
+    return {
+        "schema_version": 1,
+        "installer": {"language": values["installer_language"]},
+        "storage": {
+            "target": values["install_target"],
+            "disk": values["target_disk"] or None,
+            "bootstrap_directory": values["bootstrap_directory"] if values["install_target"] == "directory" else None,
+            "partitioning": values["partitioning"],
+            "partition_table": values["partition_table"],
+            "filesystem": values["filesystem"],
+            "btrfs_layout": values["btrfs_layout"],
+            "mountpoints": [line.strip() for line in values["mountpoints"].splitlines() if line.strip()],
+            "encryption": {"enabled": values["use_luks"], "type": "luks2"},
+            "lvm": {"enabled": values["use_lvm"]},
+            "swap": {"enabled": values["use_swap"], "type": values["swap_type"]},
+        },
+        "users": {
+            "root": {"state": values["root_account"], "password_policy": values["root_password_policy"]},
+            "accounts": [line.strip() for line in values["users"].splitlines() if line.strip()],
+            "sudo_users": [line.strip() for line in values["sudo_users"].splitlines() if line.strip()],
+            "create_home": values["create_home"],
+        },
+        "system": {
+            "timezone": values["timezone"],
+            "locale": values["system_locale"],
+            "keyboard_layout": values["keyboard_layout"],
+            "hardware_clock": values["hardware_clock"],
+            "ntp": values["ntp"],
+            "hostname": values["network_hostname"],
+        },
+        "network": {"mode": values["network_mode"], "backend": values["network_backend"]},
+        "components": {
+            "audio": values["audio"],
+            "bluetooth": values["bluetooth"],
+            "cups": values["cups"],
+            "internet_utilities": values["internet_utilities"],
+            "firmware": values["firmware"],
+        },
+        "dnf": {
+            "include_configuration": values["include_dnf"],
+            "parallel_downloads": int(values["parallel_downloads"]),
+            "assumeyes": values["assumeyes"],
+            "install_weak_deps": values["weak_deps"],
+            "fastest_mirror": values["fastest_mirror"],
+            "third_party_repositories": values["third_party"],
+            "rpm_fusion": values["rpm_fusion"],
+            "copr": [line.strip() for line in values["copr_repositories"].splitlines() if line.strip()],
+            "additional_repositories": [line.strip() for line in values["extra_repositories"].splitlines() if line.strip()],
+        },
+        "installation": {"implemented": False, "mode": "configuration-only"},
+    }
+
+
+class WelcomeScreen(ModalScreen):
+    CSS = """
+    WelcomeScreen { align: center middle; }
+    #welcome-card { width: 76%; height: auto; border: round $primary; padding: 2 4; background: $surface; }
+    #welcome-title { text-style: bold; text-align: center; color: $text; }
+    #welcome-copy { text-align: center; margin: 1 0 2 0; }
+    #welcome-links { text-align: center; color: $text-muted; }
+    #welcome-actions { margin-top: 2; height: auto; }
+    #welcome-actions Button { width: 1fr; }
+    """
+    def compose(self) -> ComposeResult:
+        messages = load_messages("en_US")
+        with Vertical(id="welcome-card"):
+            yield Static(messages.get("welcome.title", "Welcome to dnfstrap!"), id="welcome-title")
+            yield Static(messages.get("welcome.description", "This wizard will guide you through configuring a Fedora system installation."), id="welcome-copy")
+            yield Static("Project: github.com/the-koroche/dnfstrap\nFedora Project: fedoraproject.org", id="welcome-links")
+            with Horizontal(id="welcome-actions"):
+                yield Button(messages.get("common.exit", "Exit"), id="exit")
+                yield Button(messages.get("common.continue", "Continue"), id="continue", variant="primary")
+        yield Footer()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "exit":
+            self.app.exit()
+        else:
+            self.dismiss("continue")
+
+
+class WizardPage(ModalScreen):
+    BINDINGS = [("escape", "go_back", "Back")]
+    CSS = """
+    WizardPage { }
+    #page-shell { height: 1fr; padding: 1 3; }
+    #page-heading { text-style: bold; color: $text; }
+    #page-description { color: $text-muted; margin-bottom: 1; }
+    #page-fields { height: 1fr; border: round $primary; padding: 1 2; }
+    .field-label { margin-top: 1; color: $text; }
+    .field-help { color: $text-muted; }
+    #page-actions { height: auto; margin-top: 1; }
+    #page-actions Button { min-width: 16; }
+    #progress { color: $text-muted; }
+    """
+    def __init__(self, index: int, values: dict[str, Any]):
+        super().__init__()
+        self.index = index
+        self.values = values
+        self.definition = PAGES[index]
+
+    def compose(self) -> ComposeResult:
+        yield Header(show_clock=False)
+        with Vertical(id="page-shell"):
+            yield Static(f"Step {self.index + 2} of {len(PAGES) + 2}  ·  {self.definition['title']}", id="progress")
+            yield Static(self.definition["title"], id="page-heading")
+            yield Static(self.definition["description"], id="page-description")
+            with VerticalScroll(id="page-fields"):
+                for field in self.definition["fields"]:
+                    key = field["id"]
+                    value = self.values.get(key, field.get("default"))
+                    yield Label(field["label"], classes="field-label")
+                    widget_id = f"field-{key}"
+                    kind = field["kind"]
+                    if kind == "select":
+                        yield Select(field["choices"], value=value, allow_blank=False, id=widget_id)
+                    elif kind == "checkbox":
+                        yield Checkbox("Enabled", value=bool(value), id=widget_id)
+                    elif kind == "multi":
+                        for label, choice in field["choices"]:
+                            yield Checkbox(label, value=choice in (value or []), id=f"{widget_id}-{choice}")
+                    elif kind == "textarea":
+                        yield TextArea(str(value or ""), id=widget_id)
+                    else:
+                        yield Input(value=str(value or ""), id=widget_id)
+            with Horizontal(id="page-actions"):
+                yield Button("Back", id="back")
+                yield Button("Continue", id="next", variant="primary")
+        yield Footer()
+
+    def action_go_back(self) -> None:
+        self.dismiss({"_navigation": "back"})
+
+    def collect(self) -> dict[str, Any]:
+        result = dict(self.values)
+        for field in self.definition["fields"]:
+            key, kind = field["id"], field["kind"]
+            widget_id = f"field-{key}"
+            if kind == "select":
+                result[key] = self.query_one(f"#{widget_id}", Select).value
+            elif kind == "checkbox":
+                result[key] = self.query_one(f"#{widget_id}", Checkbox).value
+            elif kind == "textarea":
+                result[key] = self.query_one(f"#{widget_id}", TextArea).text
+            elif kind == "multi":
+                result[key] = [choice for _, choice in field["choices"] if self.query_one(f"#{widget_id}-{choice}", Checkbox).value]
+            else:
+                result[key] = self.query_one(f"#{widget_id}", Input).value.strip()
+        return result
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "back":
+            self.dismiss({"_navigation": "back"})
+        elif event.button.id == "next":
+            try:
+                values = self.collect()
+                if self.index == 6:
+                    downloads = int(values["parallel_downloads"])
+                    if not 1 <= downloads <= 20:
+                        raise ValueError("Parallel downloads must be between 1 and 20.")
+                self.dismiss(values)
+            except (ValueError, TypeError) as error:
+                self.notify(str(error), severity="error")
+
+
+class ReviewScreen(ModalScreen):
+    CSS = """
+    ReviewScreen #review-shell { height: 1fr; padding: 1 3; }
+    #review-content { height: 1fr; border: round $primary; padding: 1 2; }
+    #review-actions { height: auto; margin-top: 1; }
+    #review-actions Button { min-width: 16; }
+    .muted { color: $text-muted; }
+    """
+    BINDINGS = [("escape", "go_back", "Back")]
+    def __init__(self, values: dict[str, Any]):
+        super().__init__()
+        self.values = values
+
+    def compose(self) -> ComposeResult:
+        export = build_export(self.values)
+        summary = yaml.safe_dump(export, sort_keys=False, allow_unicode=True)
+        yield Header(show_clock=False)
+        with Vertical(id="review-shell"):
+            yield Static(f"Step {len(PAGES) + 2} of {len(PAGES) + 2}  ·  Review & export")
+            yield Static("Review your configuration", id="page-heading")
+            yield Static("Nothing has been installed, mounted, formatted, or changed. Export creates a YAML file only.", classes="muted")
+            with VerticalScroll(id="review-content"):
+                yield Static(summary)
+            yield Label("Export path")
+            yield Input(value="dnfstrap.yaml", id="export-path")
+            with Horizontal(id="review-actions"):
+                yield Button("Back", id="back")
+                yield Button("Export YAML", id="export", variant="primary")
+                yield Button("Begin installation", id="install", disabled=True)
+        yield Footer()
+
+    def action_go_back(self) -> None:
+        self.dismiss({"_navigation": "back"})
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "back":
+            self.dismiss({"_navigation": "back"})
+        elif event.button.id == "install":
+            self.notify("The installation backend is intentionally not implemented.", severity="warning")
+        elif event.button.id == "export":
+            path = Path(self.query_one("#export-path", Input).value).expanduser()
+            try:
+                if not path.name:
+                    raise ValueError("Choose a valid file path.")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(yaml.safe_dump(build_export(self.values), sort_keys=False, allow_unicode=True), encoding="utf-8")
+                self.notify(f"Configuration exported to {path}", severity="information", timeout=8)
+            except (OSError, ValueError) as error:
+                self.notify(str(error), severity="error")
+
+
+class DnfstrapApp(App[None]):
+    TITLE = "dnfstrap"
+    SUB_TITLE = "Fedora configuration wizard"
+    CSS = """
+    Screen { background: $background; }
+    Button.-primary { background: $primary; }
+    """
+    def __init__(self):
+        super().__init__()
+        self.values = default_state()
+        self.page_index = 0
+
+    def on_mount(self) -> None:
+        self.push_screen(WelcomeScreen(), callback=self.welcome_result)
+
+    def welcome_result(self, result: Any) -> None:
+        if result == "continue":
+            self.open_page(0)
+
+    def open_page(self, index: int) -> None:
+        self.page_index = index
+        self.push_screen(WizardPage(index, self.values), callback=self.page_result)
+
+    def page_result(self, result: Any) -> None:
+        if result is None:
+            return
+        if isinstance(result, dict) and result.get("_navigation") == "back":
+            if self.page_index == 0:
+                self.push_screen(WelcomeScreen(), callback=self.welcome_result)
+            else:
+                self.open_page(self.page_index - 1)
+            return
+        self.values.update(result)
+        if self.page_index + 1 < len(PAGES):
+            self.open_page(self.page_index + 1)
+        else:
+            self.push_screen(ReviewScreen(self.values), callback=self.review_result)
+
+    def review_result(self, result: Any) -> None:
+        if isinstance(result, dict) and result.get("_navigation") == "back":
+            self.open_page(len(PAGES) - 1)
+
+
+def main() -> None:
+    DnfstrapApp().run()

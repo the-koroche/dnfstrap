@@ -1,7 +1,7 @@
-"""dnfstrap Textual application entry point."""
-from .tui_app import DnfstrapApp, discover_disks, main, parse_manual_partitions
+"""dnfstrap application entry point."""
+from .wizard import DnfstrapApp, main
 
-__all__ = ["DnfstrapApp", "discover_disks", "parse_manual_partitions", "main"]
+__all__ = ["DnfstrapApp", "main"]
 
 if __name__ == "__main__":
     main()

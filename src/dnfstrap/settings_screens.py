@@ -1,4 +1,4 @@
-"""Archinstall-style nested configuration menus for Fedora settings.
+"""Nested configuration menus for Fedora settings.
 
 This module contains only UI state. It does not execute system commands.
 """
