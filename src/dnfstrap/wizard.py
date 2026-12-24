@@ -408,7 +408,7 @@ class ReviewScreen(ModalScreen):
 class DnfstrapApp(App[None]):
     TITLE = "dnfstrap"
     SUB_TITLE = "Fedora configuration wizard"
-    BINDINGS = [("ctrl+q", "request_exit", "Quit")]
+    BINDINGS = [("ctrl+g", "request_exit", "Quit")]
     CSS = """
     Screen { background: $background; }
     Button.-primary { background: $primary; }
