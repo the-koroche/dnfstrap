@@ -199,10 +199,6 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
             yield Static(f"Create {self.kind}")
             with VerticalScroll(id="create-storage-fields"):
                 if self.kind == "Volume":
-                    yield Label("Parent disk / volume group", classes="storage-form-label")
-                    yield Input(placeholder="/dev/sda or /dev/fedora", id="parent")
-                    yield Label("Device path (new or existing)", classes="storage-form-label")
-                    yield Input(placeholder="/dev/sda2 or /dev/fedora/root", id="device")
                     yield Label("Operation", classes="storage-form-label")
                     yield Select([("Create new partition", "create"), ("Keep existing", "preserve"), ("Format existing", "format")], value="create", allow_blank=False, id="action")
                     yield Label("Size", classes="storage-form-label")
@@ -235,7 +231,7 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
             self.dismiss(None)
             return
         result: dict[str, str] = {"kind": self.kind.lower()}
-        for key in ("parent", "device", "name", "size", "mountpoint", "flags"):
+        for key in ("name", "size", "mountpoint", "flags"):
             try:
                 result[key] = self.query_one(f"#{key}", Input).value.strip()
             except Exception:
@@ -465,14 +461,90 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
 
     def create_menu_result(self, kind: str | None) -> None:
         if kind:
-            self.app.push_screen(CreateStorageDialog(kind), callback=self.create_result)
+            selected = self.selected_item()
+            parent = dict(selected[1]) if selected else None
+            self.app.push_screen(
+                CreateStorageDialog(kind),
+                callback=lambda result: self.create_result(result, parent),
+            )
 
-    def create_result(self, result: dict[str, str] | None) -> None:
-        if result:
-            self.storage_layout.append(result)
-            self.has_local_edits = True
-            self.refresh_layout()
-            self.notify(f"{result['kind'].upper()} added to the draft. No disk was changed.")
+    def create_result(
+        self,
+        result: dict[str, str] | None,
+        selected_parent: dict[str, str] | None = None,
+    ) -> None:
+        if not result:
+            return
+
+        if result.get("kind") == "volume":
+            if selected_parent is None:
+                self.notify("Select a parent disk or existing volume first.", severity="warning")
+                return
+
+            operation = result.get("action", "create")
+            if operation in {"preserve", "format"}:
+                device = selected_parent.get("device", "")
+                parent_device = selected_parent.get("parent", "")
+            else:
+                selected_kind = selected_parent.get("kind", "")
+                if selected_kind == "disk":
+                    parent_device = selected_parent.get("device", "")
+                elif selected_kind in {"partition", "volume"}:
+                    parent_device = selected_parent.get("parent", "")
+                elif selected_kind == "vg":
+                    parent_device = selected_parent.get("device", "")
+                else:
+                    parent_device = ""
+
+                if not parent_device:
+                    self.notify("Select a disk or volume group to create a new volume.", severity="warning")
+                    return
+
+                if selected_kind == "vg":
+                    name = self.next_logical_volume_name(parent_device)
+                    result["name"] = name
+                    device = f"/dev/{parent_device.rsplit('/', 1)[-1]}/{name}"
+                else:
+                    device = self.next_partition_device(parent_device)
+
+            if not device:
+                self.notify("Unable to determine the target device for this volume.", severity="error")
+                return
+
+            result["device"] = device
+            result["parent"] = parent_device
+
+        self.storage_layout.append(result)
+        self.has_local_edits = True
+        self.refresh_layout()
+        self.notify(f"{result['kind'].upper()} added to the draft. No disk was changed.")
+
+    def next_partition_device(self, disk: str) -> str:
+        import re
+
+        pattern = re.compile(re.escape(disk) + r"p?(\d+)$")
+        used = {
+            int(match.group(1))
+            for item in self.storage_layout
+            if (match := pattern.fullmatch(item.get("device", "")))
+        }
+        number = 1
+        while number in used:
+            number += 1
+        suffix = "p" if disk[-1:].isdigit() else ""
+        return f"{disk}{suffix}{number}"
+
+    def next_logical_volume_name(self, group_device: str) -> str:
+        prefix = f"/dev/{group_device.rsplit('/', 1)[-1]}/"
+        used = {
+            item.get("device", "")[len(prefix):]
+            for item in self.storage_layout
+            if item.get("device", "").startswith(prefix)
+        }
+        number = 1
+        while f"volume{number}" in used:
+            number += 1
+        return f"volume{number}"
 
     def property_result(self, index: int, result: dict[str, str] | None) -> None:
         if result and index < len(self.storage_layout):
