@@ -1,4 +1,4 @@
-"""Ubiquity-style configuration wizard. This prototype never installs or modifies a system."""
+"""Guided configuration wizard. This prototype never installs or modifies a system."""
 from __future__ import annotations
 
 from pathlib import Path
