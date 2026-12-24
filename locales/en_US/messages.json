@@ -1,0 +1,8 @@
+{
+  "welcome.title": "Welcome to dnfstrap!",
+  "welcome.description": "This wizard will guide you through configuring a Fedora system installation.",
+  "common.back": "Back",
+  "common.continue": "Continue",
+  "common.exit": "Exit",
+  "common.review": "Review & export"
+}
