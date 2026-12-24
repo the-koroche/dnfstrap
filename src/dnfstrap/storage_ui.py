@@ -40,10 +40,8 @@ def scan_physical_disks() -> list[tuple[str, str]]:
         while size >= 1024 and unit_index < len(units) - 1:
             size /= 1024
             unit_index += 1
-        label = f"{model} · {size:.1f} {units[unit_index]} · {path}"
-        transport = str(device.get("tran") or "").upper()
-        if transport:
-            label += f" · {transport}"
+        transport = str(device.get("tran") or "").upper() or "UNKNOWN CONNECTION"
+        label = f"{path} · {model} · {size:.1f} {units[unit_index]} · {transport}"
         if device.get("rm"):
             label += " · removable"
         if device.get("ro"):
