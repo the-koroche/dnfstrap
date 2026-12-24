@@ -1,10 +1,10 @@
 # dnfstrap
 
-A Fedora configuration wizard built with Python and Textual.
+A Fedora system configuration wizard built with Python and Textual.
 
-dnfstrap currently provides a guided, Ubiquity-style sequence for defining a Fedora installation plan. This branch is a UX and configuration prototype: it does not install Fedora or modify the running system.
+dnfstrap provides a guided workflow for defining a Fedora installation plan. This branch contains a configuration and user-interface prototype only; it does not install Fedora or modify the running system.
 
-## Wizard
+## Configuration workflow
 
 1. Welcome
 2. Installer language
@@ -16,19 +16,19 @@ dnfstrap currently provides a guided, Ubiquity-style sequence for defining a Fed
 8. DNF configuration
 9. Review & YAML export
 
-The wizard keeps installer language separate from the target system locale. The disk page describes a proposed target, partitioning mode, filesystem, LUKS, LVM, swap, and mountpoints; it does not probe or write to block devices. User/password controls are configuration preferences only; this prototype deliberately does not collect passwords. Network settings, audio, Bluetooth, CUPS, firmware, DNF defaults, third-party repositories, and COPR selections are stored in the exported configuration.
+The installer interface language is independent of the target system locale. Storage options describe a proposed target, partitioning mode, filesystem, encryption, volume management, swap, and mountpoints; the prototype does not probe or write to block devices. Account settings are declarative preferences and no passwords are collected. Network, audio, Bluetooth, printing, firmware, package-manager defaults, and repository selections are included in the exported configuration.
 
 ## Safety boundary
 
 - No partitioning, formatting, encryption, mounting, account creation, network changes, package installation, or bootloader installation is performed.
 - No disk discovery is performed.
-- The final installation button is intentionally disabled.
+- The final installation action is intentionally unavailable.
 - Export writes a YAML configuration file only. It contains no passwords or other credential material.
 - The exported schema is a UX prototype and is not yet a stable installer/backend contract.
 
 ## Localization
 
-Locale files live in `locales/<locale>/messages.json`. English is currently the only available interface language; the directory and message-key structure are ready for additional translations.
+Locale files live in `src/dnfstrap/locales/<locale>/messages.json`. English is currently the only available interface language; the directory and message-key structure are ready for additional translations.
 
 ## Requirements
 
