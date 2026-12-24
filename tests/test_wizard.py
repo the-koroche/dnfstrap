@@ -100,3 +100,18 @@ def test_disk_fields_follow_selected_storage_options():
         {"visible_if": {"install_target": "disk", "use_swap": True, "swap_type": ["partition", "file"]}},
         {"install_target": "disk", "use_swap": True, "swap_type": "zram"},
     )
+
+
+def test_export_omits_inactive_disk_options():
+    values = default_state()
+    values["install_target"] = "directory"
+    values["bootstrap_directory"] = "/target"
+    config = build_export(values)["storage"]
+
+    assert config["disk"] is None
+    assert config["bootstrap_directory"] == "/target"
+    assert config["partitioning"] is None
+    assert config["manual_layout"] == []
+    assert config["encryption"]["enabled"] is False
+    assert config["lvm"]["enabled"] is False
+    assert config["swap"]["enabled"] is False
