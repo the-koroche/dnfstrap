@@ -186,13 +186,14 @@ class WelcomeScreen(Screen):
     #welcome-actions Button { width: 1fr; }
     """
     def compose(self) -> ComposeResult:
+        messages = load_messages("en_US")
         with Vertical(id="welcome-card"):
-            yield Static("Welcome to dnfstrap!", id="welcome-title")
-            yield Static("This wizard will guide you through configuring a Fedora system installation. You can review every choice and export the configuration before any installation backend exists.", id="welcome-copy")
+            yield Static(messages.get("welcome.title", "Welcome to dnfstrap!"), id="welcome-title")
+            yield Static(messages.get("welcome.description", "This wizard will guide you through configuring a Fedora system installation."), id="welcome-copy")
             yield Static("Project: github.com/the-koroche/dnfstrap\nFedora Project: fedoraproject.org", id="welcome-links")
             with Horizontal(id="welcome-actions"):
-                yield Button("Exit", id="exit")
-                yield Button("Continue", id="continue", variant="primary")
+                yield Button(messages.get("common.exit", "Exit"), id="exit")
+                yield Button(messages.get("common.continue", "Continue"), id="continue", variant="primary")
         yield Footer()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
