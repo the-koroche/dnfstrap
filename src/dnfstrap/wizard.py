@@ -11,6 +11,8 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Select, Static, TextArea
 
+from .storage_ui import StorageEditorScreen
+
 
 LOCALE_DIR = Path(__file__).resolve().parent / "locales"
 
@@ -35,24 +37,12 @@ PAGES: list[dict[str, Any]] = [
     },
     {
         "title": "Disk configuration",
-        "description": "Describe the intended storage layout. This is a configuration preview only; no disks are changed or even probed.",
+        "description": "Choose the installation target and edit its storage layout. The editor currently keeps an in-memory draft only.",
         "fields": [
             {"id": "install_target", "label": "Installation target", "kind": "select", "choices": [("Physical disk", "disk"), ("Existing mountpoints", "mountpoints"), ("Directory (bootstrap)", "directory")], "default": "disk"},
             {"id": "target_disk", "label": "Target disk (example: /dev/nvme0n1)", "kind": "input", "default": "", "visible_if": {"install_target": "disk"}},
             {"id": "bootstrap_directory", "label": "Bootstrap directory", "kind": "input", "default": "/mnt/fedora-root", "visible_if": {"install_target": "directory"}},
-            {"id": "partitioning", "label": "Partitioning method", "kind": "select", "choices": [("Guided", "guided"), ("Manual", "manual")], "default": "guided", "visible_if": {"install_target": "disk"}},
-            {"id": "manual_partitions", "label": "Manual partition layout (one partition per line)", "kind": "textarea", "default": "", "visible_if": {"install_target": "disk", "partitioning": "manual"}},
-            {"id": "partition_table", "label": "Partition table", "kind": "select", "choices": [("GPT", "gpt"), ("MBR / DOS", "mbr")], "default": "gpt", "visible_if": {"install_target": "disk"}},
-            {"id": "filesystem", "label": "Root filesystem", "kind": "select", "choices": [("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs")], "default": "btrfs", "visible_if": {"install_target": "disk"}},
-            {"id": "btrfs_layout", "label": "Btrfs layout", "kind": "select", "choices": [("Default subvolumes", "default"), ("Single root subvolume", "single"), ("Custom", "custom")], "default": "default", "visible_if": {"install_target": "disk", "filesystem": "btrfs"}},
-            {"id": "mountpoints", "label": "Mountpoints (one per line, e.g. /dev/sda2 /)", "kind": "textarea", "default": "", "visible_if": {"install_target": "mountpoints"}},
-            {"id": "use_luks", "label": "Use LUKS2 encryption", "kind": "checkbox", "default": False, "visible_if": {"install_target": "disk"}},
-            {"id": "luks_mapper_name", "label": "LUKS mapper name", "kind": "input", "default": "fedora-root", "visible_if": {"install_target": "disk", "use_luks": True}},
-            {"id": "use_lvm", "label": "Use LVM", "kind": "checkbox", "default": False, "visible_if": {"install_target": "disk"}},
-            {"id": "lvm_volume_group", "label": "LVM volume group name", "kind": "input", "default": "fedora", "visible_if": {"install_target": "disk", "use_lvm": True}},
-            {"id": "use_swap", "label": "Configure swap", "kind": "checkbox", "default": True, "visible_if": {"install_target": "disk"}},
-            {"id": "swap_type", "label": "Swap type", "kind": "select", "choices": [("zram", "zram"), ("Partition", "partition"), ("Swap file", "file")], "default": "zram", "visible_if": {"install_target": "disk", "use_swap": True}},
-            {"id": "swap_size", "label": "Swap size (for partition or file)", "kind": "input", "default": "8GiB", "visible_if": {"install_target": "disk", "use_swap": True, "swap_type": ["partition", "file"]}},
+            {"id": "mountpoints", "label": "Existing mountpoints (one per line, e.g. /dev/sda2 /)", "kind": "textarea", "default": "", "visible_if": {"install_target": "mountpoints"}},
         ],
     },
     {
@@ -133,6 +123,23 @@ def default_state() -> dict[str, Any]:
     for page in PAGES:
         for field in page["fields"]:
             values[field["id"]] = field.get("default")
+    # Storage editor draft; not exported or applied at this UI stage.
+    values["storage_layout"] = []
+    # Retain defaults required by the existing export until storage YAML is redesigned.
+    values.update({
+        "partitioning": "guided",
+        "manual_partitions": "",
+        "partition_table": "gpt",
+        "filesystem": "btrfs",
+        "btrfs_layout": "default",
+        "use_luks": False,
+        "luks_mapper_name": "fedora-root",
+        "use_lvm": False,
+        "lvm_volume_group": "fedora",
+        "use_swap": True,
+        "swap_type": "zram",
+        "swap_size": "8GiB",
+    })
     return values
 
 
@@ -308,6 +315,8 @@ class WizardPage(WizardScreen):
                             yield TextArea(str(value or ""), id=widget_id)
                         else:
                             yield Input(value=str(value or ""), id=widget_id)
+                        if self.index == 1 and key == "target_disk":
+                            yield Button("Partition Disk...", id="partition-editor", variant="primary")
             with Horizontal(id="page-actions"):
                 yield Button("Back", id="back")
                 yield Button("Continue", id="next", variant="primary")
@@ -348,8 +357,20 @@ class WizardPage(WizardScreen):
                 result[key] = self.query_one(f"#{widget_id}", Input).value.strip()
         return result
 
+    def storage_editor_result(self, result: list[dict[str, str]] | None) -> None:
+        if result is not None:
+            self.values["storage_layout"] = result
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "back":
+        if event.button.id == "partition-editor":
+            if self.collect().get("install_target") != "disk":
+                return
+            current = self.collect()
+            self.app.push_screen(
+                StorageEditorScreen(self.values.get("storage_layout", []), current.get("target_disk", "")),
+                callback=self.storage_editor_result,
+            )
+        elif event.button.id == "back":
             self.dismiss({"_navigation": "back"})
         elif event.button.id == "next":
             try:
