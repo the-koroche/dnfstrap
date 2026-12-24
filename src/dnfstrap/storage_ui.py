@@ -11,7 +11,7 @@ from typing import Any
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Footer, Header, Input, Label, Select, Static
+from textual.widgets import Button, Footer, Header, Input, Label, Select, Static, Tree
 
 
 def scan_physical_disks() -> list[tuple[str, str]]:
@@ -86,9 +86,9 @@ def scan_disk_layout(disk: str) -> list[dict[str, str]]:
     def visit(node: dict[str, Any], parent: str = "") -> None:
         path = str(node.get("path") or "")
         kind = str(node.get("type") or "unknown")
-        if path and kind != "disk":
+        if path:
             entry = {
-                "kind": "partition" if kind == "part" else kind,
+                "kind": "disk" if kind == "disk" else ("partition" if kind == "part" else kind),
                 "device": path,
                 "parent": parent,
                 "name": str(node.get("partlabel") or node.get("label") or path),
@@ -263,7 +263,6 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
     CSS = """
     StorageEditorScreen #storage-shell { height: 1fr; padding: 1 3; }
     #storage-tree { height: 1fr; min-height: 5; border: round $primary; padding: 1 2; }
-    #storage-selection { margin-top: 1; }
     #storage-actions { height: auto; margin-top: 1; }
     #storage-actions Button { min-width: 12; }
     #storage-footer { height: auto; margin-top: 1; }
@@ -287,8 +286,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
                 "Existing disk metadata is read-only. Changes remain in this session's draft; no disk operations are performed.",
                 classes="storage-muted",
             )
-            yield Static("", id="storage-tree")
-            yield Select([], allow_blank=True, prompt="Select a storage object", id="storage-selection")
+            yield Tree(self.disk, id="storage-tree")
             with Horizontal(id="storage-actions"):
                 yield Button("Create", id="create", variant="primary")
                 yield Button("Delete", id="delete")
@@ -296,6 +294,9 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
                 yield Button("Format", id="format")
                 yield Button("Resize", id="resize")
                 yield Button("Mountpoint", id="mountpoint")
+                yield Button("Flags", id="flags")
+                yield Button("Delete all", id="delete-all", variant="error")
+                yield Button("Initialize", id="initialize")
             with Horizontal(id="storage-footer"):
                 yield Button("Refresh inventory", id="storage-refresh")
                 yield Button("Cancel", id="cancel")
@@ -319,62 +320,74 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
         self.refresh_layout()
 
     def refresh_layout(self) -> None:
-        lines = [f"Disk  {self.disk}"]
-        choices: list[tuple[str, str]] = []
-        if not self.storage_layout:
-            lines.extend(["└── No partitions or storage devices found.", "", "Use Create to add a draft Volume, LUKS container or LVM group."])
-        else:
-            depths: list[int] = []
-            for index, item in enumerate(self.storage_layout):
-                parent = item.get("parent") or item.get("device", "")
-                parent_index = None
-                for candidate_index, candidate in enumerate(self.storage_layout[:index]):
-                    candidate_name = candidate.get("name", "")
-                    candidate_device = candidate.get("device", "")
-                    if parent and parent in (candidate_name, candidate_device, f"/dev/mapper/{candidate_name}"):
-                        parent_index = candidate_index
-                depth = depths[parent_index] + 1 if parent_index is not None else 1
-                depths.append(depth)
-                kind = item.get("kind", "volume")
-                label = item.get("name") or item.get("device") or f"{kind} {index + 1}"
-                details = [
-                    item.get("device", ""), item.get("size", ""), item.get("filesystem", ""),
-                    item.get("label", ""), item.get("mountpoint", ""),
-                    f"flags: {item['flags']}" if item.get("flags") else "",
-                    f"UUID: {item['uuid']}" if item.get("uuid") else "",
-                ]
-                suffix = " · ".join(part for part in details if part and part != label)
-                prefix = "    " * (depth - 1) + ("└── " if index == len(self.storage_layout) - 1 else "├── ")
-                lines.append(f"{prefix}{label}  [{kind.upper()}]" + (f"  {suffix}" if suffix else ""))
+        tree = self.query_one("#storage-tree", Tree)
+        tree.clear()
+        tree.root.set_label(self.disk)
+        tree.root.data = None
+        tree.root.expand()
 
-                device = item.get("device") or label
-                size = item.get("size") or "—"
-                filesystem = item.get("filesystem") or "—"
-                mountpoint = item.get("mountpoint") or "—"
-                display_kind = {
-                    "partition": "Volume",
-                    "part": "Volume",
-                    "crypt": "LUKS",
-                    "luks": "LUKS",
-                    "lvm": "LVM",
-                    "vg": "LVM",
-                    "lv": "LVM",
-                }.get(kind.lower(), kind.upper())
-                choices.append((
-                    f"{device} - {size} - {filesystem} - {mountpoint} - {display_kind}",
-                    str(index),
-                ))
-        self.query_one("#storage-tree", Static).update("\n".join(lines))
-        selector = self.query_one("#storage-selection", Select)
-        selector.set_options(choices)
-        if choices:
-            selector.value = choices[0][1]
+        nodes: dict[str, Any] = {}
+        for index, item in enumerate(self.storage_layout):
+            kind = item.get("kind", "volume")
+            device = item.get("device") or item.get("name") or f"{kind} {index + 1}"
+            size = item.get("size") or "—"
+            filesystem = item.get("filesystem") or "—"
+            mountpoint = item.get("mountpoint") or "—"
+            display_kind = self.display_kind(kind)
+            label = f"{device} - {size} - {filesystem} - {mountpoint} - {display_kind}"
+            parent_path = item.get("parent") or ""
+            parent_node = nodes.get(parent_path, tree.root)
+            node = parent_node.add(label, data=index)
+            node.allow_expand = False
+            nodes[item.get("device") or device] = node
+
+        if tree.root.children:
+            tree.root.expand()
+        if self.storage_layout:
+            tree.select_node(tree.root.children[0])
+            self.update_context_actions(0)
+        else:
+            self.update_context_actions(None)
+
+    @staticmethod
+    def display_kind(kind: str) -> str:
+        return {
+            "disk": "Disk",
+            "partition": "Volume",
+            "part": "Volume",
+            "crypt": "LUKS",
+            "luks": "LUKS",
+            "lvm": "LVM",
+            "vg": "LVM",
+            "lv": "Logical Volume",
+        }.get(kind.lower(), kind.upper())
+
+    def update_context_actions(self, index: int | None) -> None:
+        selected = self.storage_layout[index] if index is not None and 0 <= index < len(self.storage_layout) else None
+        kind = (selected or {}).get("kind", "").lower()
+        visible = {
+            "create": selected is None or kind in {"disk", "partition", "crypt", "luks", "lvm", "vg"},
+            "delete": kind in {"partition", "crypt", "luks", "lvm", "vg", "lv"},
+            "rename": kind in {"partition", "crypt", "luks", "lvm", "vg", "lv"},
+            "format": kind in {"partition", "lv"},
+            "resize": kind in {"partition", "lv"},
+            "mountpoint": kind in {"partition", "lv"},
+            "flags": kind == "partition",
+            "delete-all": kind == "disk",
+            "initialize": kind == "disk",
+        }
+        for action, show in visible.items():
+            self.query_one(f"#{action}", Button).display = show
+
+    def on_tree_node_selected(self, event: Tree.NodeSelected) -> None:
+        index = event.node.data
+        self.update_context_actions(index if isinstance(index, int) else None)
 
     def selected_item(self) -> tuple[int, dict[str, str]] | None:
-        value = self.query_one("#storage-selection", Select).value
-        if value is Select.BLANK or value is None:
+        node = self.query_one("#storage-tree", Tree).cursor_node
+        if node is None or not isinstance(node.data, int):
             return None
-        index = int(str(value))
+        index = node.data
         if 0 <= index < len(self.storage_layout):
             return index, self.storage_layout[index]
         return None
@@ -387,27 +400,40 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             self.dismiss(None if action == "cancel" else self.storage_layout)
         elif action == "create":
             self.app.push_screen(CreateStorageMenu(), callback=self.create_menu_result)
-        elif action == "delete":
+        elif action == "delete-all":
             selected = self.selected_item()
-            if selected:
-                self.storage_layout.pop(selected[0])
+            if selected and selected[1].get("kind") == "disk":
+                self.storage_layout = [item for item in self.storage_layout if item.get("kind") == "disk"]
                 self.has_local_edits = True
                 self.refresh_layout()
-                self.notify("Removed from the draft. No disk was changed.")
-        elif action in ("rename", "format", "resize", "mountpoint"):
+                self.notify("All child storage objects removed from the draft. The disk itself is retained.")
+        elif action == "initialize":
+            selected = self.selected_item()
+            if selected and selected[1].get("kind") == "disk":
+                self.app.push_screen(
+                    StoragePropertyDialog("Partition table", "partition_table", selected[1].get("partition_table", "gpt"), [("GPT", "gpt"), ("MBR", "mbr")]),
+                    callback=lambda result: self.property_result(selected[0], result),
+                )
+        elif action in ("delete", "rename", "format", "resize", "mountpoint", "flags"):
             selected = self.selected_item()
             if not selected:
                 self.notify("Select a storage object first.", severity="warning")
                 return
             index, item = selected
-            field = {"rename": "name", "format": "filesystem", "resize": "size", "mountpoint": "mountpoint"}[action]
-            title = {"rename": "Rename storage object", "format": "Select filesystem", "resize": "Set size", "mountpoint": "Assign mountpoint"}[action]
+            if action == "delete":
+                self.storage_layout.pop(index)
+                self.has_local_edits = True
+                self.refresh_layout()
+                self.notify("Removed from the draft. No disk was changed.")
+                return
+            field = {"rename": "name", "format": "filesystem", "resize": "size", "mountpoint": "mountpoint", "flags": "flags"}[action]
+            title = {"rename": "Rename storage object", "format": "Select filesystem", "resize": "Set size", "mountpoint": "Assign mountpoint", "flags": "Edit partition flags"}[action]
             choices = FILESYSTEMS if action == "format" else None
             current = item.get(field, "")
-            if action == "format":
-                self.app.push_screen(StoragePropertyDialog(title, field, current, choices), callback=lambda result: self.property_result(index, result))
-            else:
-                self.app.push_screen(StoragePropertyDialog(title, field, current), callback=lambda result: self.property_result(index, result))
+            self.app.push_screen(
+                StoragePropertyDialog(title, field, current, choices),
+                callback=lambda result: self.property_result(index, result),
+            )
 
     def create_menu_result(self, kind: str | None) -> None:
         if kind:
