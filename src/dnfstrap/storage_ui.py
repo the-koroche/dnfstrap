@@ -17,7 +17,7 @@ def scan_physical_disks() -> list[tuple[str, str]]:
     """Read physical disk metadata using lsblk; never open devices for writing."""
     command = [
         "lsblk", "--json", "--bytes", "--paths", "--nodeps",
-        "--output", "PATH,TYPE,SIZE,MODEL,TRAN,RM,RO",
+        "--output", "NAME,PATH,TYPE,SIZE,MODEL,TRAN,RM,RO",
     ]
     completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=8)
     try:
@@ -27,7 +27,10 @@ def scan_physical_disks() -> list[tuple[str, str]]:
 
     disks: list[tuple[str, str]] = []
     for device in payload.get("blockdevices", []):
+        name = str(device.get("name") or "")
         if device.get("type") != "disk" or not device.get("path"):
+            continue
+        if name.startswith(("zram", "loop", "ram")):
             continue
         path = str(device["path"])
         model = " ".join(str(device.get("model") or "").split()) or "Unknown model"
