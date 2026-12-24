@@ -322,12 +322,13 @@ class WizardPage(WizardScreen):
         from .storage_ui import scan_physical_disks
 
         selector = self.query_one("#field-target_disk", Select)
-        previous = str(selector.value) if selector.value is not Select.BLANK else self.values.get("target_disk", "")
+        current = selector.value
+        previous = current if isinstance(current, str) else self.values.get("target_disk", "")
         try:
             disks = scan_physical_disks()
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
             selector.set_options([("Disk scan failed — use Refresh to retry", "")])
-            selector.value = Select.BLANK
+            selector.clear()
             self.notify(f"Unable to scan disks: {error}", severity="error", timeout=8)
             return
         options = [(label, path) for label, path in disks]
