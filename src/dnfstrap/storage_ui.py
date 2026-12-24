@@ -346,7 +346,24 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
                 suffix = " · ".join(part for part in details if part and part != label)
                 prefix = "    " * (depth - 1) + ("└── " if index == len(self.storage_layout) - 1 else "├── ")
                 lines.append(f"{prefix}{label}  [{kind.upper()}]" + (f"  {suffix}" if suffix else ""))
-                choices.append((f"{label} · {kind.upper()}", str(index)))
+
+                device = item.get("device") or label
+                size = item.get("size") or "—"
+                filesystem = item.get("filesystem") or "—"
+                mountpoint = item.get("mountpoint") or "—"
+                display_kind = {
+                    "partition": "Volume",
+                    "part": "Volume",
+                    "crypt": "LUKS",
+                    "luks": "LUKS",
+                    "lvm": "LVM",
+                    "vg": "LVM",
+                    "lv": "LVM",
+                }.get(kind.lower(), kind.upper())
+                choices.append((
+                    f"{device} - {size} - {filesystem} - {mountpoint} - {display_kind}",
+                    str(index),
+                ))
         self.query_one("#storage-tree", Static).update("\n".join(lines))
         selector = self.query_one("#storage-selection", Select)
         selector.set_options(choices)
