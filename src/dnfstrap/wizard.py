@@ -13,7 +13,7 @@ from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Sele
 
 
 ROOT = Path(__file__).resolve().parents[2]
-LOCALE_DIR = ROOT / "locales"
+LOCALE_DIR = Path(__file__).resolve().parent / "locales"
 
 
 def load_messages(language: str) -> dict[str, str]:
