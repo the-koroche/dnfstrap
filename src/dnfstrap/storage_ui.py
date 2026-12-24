@@ -19,14 +19,14 @@ FILESYSTEMS = [
 ]
 
 
-class StorageModalScreen(ModalScreen):
+class StorageExitMixin:
     BINDINGS = [("ctrl+g", "request_exit", "Quit")]
 
     def action_request_exit(self) -> None:
         self.app.action_request_exit()
 
 
-class StoragePropertyDialog(StorageModalScreen[dict[str, str] | None]):
+class StoragePropertyDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
     CSS = """
     StoragePropertyDialog { align: center middle; }
     #storage-property-card { width: 64; height: auto; border: round $primary; padding: 1 2; background: $surface; }
@@ -63,7 +63,7 @@ class StoragePropertyDialog(StorageModalScreen[dict[str, str] | None]):
             self.dismiss({self.field: str(value)})
 
 
-class CreateStorageDialog(StorageModalScreen[dict[str, str] | None]):
+class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
     CSS = """
     CreateStorageDialog { align: center middle; }
     #create-storage-card { width: 72; height: auto; max-height: 90%; border: round $primary; padding: 1 2; background: $surface; }
@@ -131,7 +131,7 @@ class CreateStorageDialog(StorageModalScreen[dict[str, str] | None]):
         self.dismiss(result)
 
 
-class CreateStorageMenu(StorageModalScreen[str | None]):
+class CreateStorageMenu(StorageExitMixin, ModalScreen[str | None]):
     CSS = """
     CreateStorageMenu { align: center middle; }
     #create-menu-card { width: 42; height: auto; border: round $primary; padding: 1 2; background: $surface; }
@@ -152,7 +152,7 @@ class CreateStorageMenu(StorageModalScreen[str | None]):
         self.dismiss(kinds.get(event.button.id))
 
 
-class StorageEditorScreen(StorageModalScreen[list[dict[str, str]]]):
+class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
     """Edit a storage layout draft without touching real devices."""
 
     CSS = """
