@@ -357,8 +357,8 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             "part": "Volume",
             "crypt": "LUKS",
             "luks": "LUKS",
-            "lvm": "LVM",
-            "vg": "LVM",
+            "lvm": "Logical Volume",
+            "vg": "LVM Volume Group",
             "lv": "Logical Volume",
         }.get(kind.lower(), kind.upper())
 
@@ -366,12 +366,12 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
         selected = self.storage_layout[index] if index is not None and 0 <= index < len(self.storage_layout) else None
         kind = (selected or {}).get("kind", "").lower()
         visible = {
-            "create": selected is None or kind in {"disk", "partition", "crypt", "luks", "lvm", "vg"},
+            "create": selected is None or kind in {"disk", "partition", "crypt", "luks", "vg"},
             "delete": kind in {"partition", "crypt", "luks", "lvm", "vg", "lv"},
             "rename": kind in {"partition", "crypt", "luks", "lvm", "vg", "lv"},
-            "format": kind in {"partition", "lv"},
-            "resize": kind in {"partition", "lv"},
-            "mountpoint": kind in {"partition", "lv"},
+            "format": kind in {"partition", "lvm", "lv"},
+            "resize": kind in {"partition", "lvm", "lv"},
+            "mountpoint": kind in {"partition", "lvm", "lv"},
             "flags": kind == "partition",
             "delete-all": kind == "disk",
             "initialize": kind == "disk",
