@@ -215,9 +215,43 @@ class WelcomeScreen(ModalScreen):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "exit":
-            self.app.exit()
+            self.app.action_request_exit()
         else:
             self.dismiss("continue")
+
+
+class ConfirmExitScreen(ModalScreen[bool]):
+    """Ask before closing the wizard and discarding the current session."""
+
+    CSS = """
+    ConfirmExitScreen { align: center middle; }
+    #exit-confirm-card { width: 68%; height: auto; border: round $warning; padding: 2 3; background: $surface; }
+    #exit-confirm-title { text-style: bold; color: $text; }
+    #exit-confirm-copy { margin: 1 0 2 0; color: $text-muted; }
+    #exit-confirm-actions { height: auto; }
+    #exit-confirm-actions Button { width: 1fr; }
+    """
+
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="exit-confirm-card"):
+            yield Static("Exit dnfstrap?", id="exit-confirm-title")
+            yield Static(
+                "Are you sure you want to exit the installer? "
+                "All installation settings from this session will be lost.",
+                id="exit-confirm-copy",
+            )
+            with Horizontal(id="exit-confirm-actions"):
+                yield Button("Cancel", id="cancel")
+                yield Button("Exit", id="confirm-exit", variant="error")
+        yield Footer()
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id == "confirm-exit")
 
 
 class WizardPage(ModalScreen):
@@ -374,6 +408,7 @@ class ReviewScreen(ModalScreen):
 class DnfstrapApp(App[None]):
     TITLE = "dnfstrap"
     SUB_TITLE = "Fedora configuration wizard"
+    BINDINGS = [("ctrl+q", "request_exit", "Quit")]
     CSS = """
     Screen { background: $background; }
     Button.-primary { background: $primary; }
@@ -385,6 +420,13 @@ class DnfstrapApp(App[None]):
 
     def on_mount(self) -> None:
         self.push_screen(WelcomeScreen(), callback=self.welcome_result)
+
+    def action_request_exit(self) -> None:
+        self.push_screen(ConfirmExitScreen(), callback=self.exit_confirmation_result)
+
+    def exit_confirmation_result(self, confirmed: bool | None) -> None:
+        if confirmed:
+            self.exit()
 
     def welcome_result(self, result: Any) -> None:
         if result == "continue":
