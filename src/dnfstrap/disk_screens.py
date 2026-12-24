@@ -1,4 +1,4 @@
-"""Archinstall-like disk configuration screens for dnfstrap.
+"""Disk configuration screens for dnfstrap.
 
 These screens only build an in-memory storage plan. They never alter block devices.
 """
@@ -370,7 +370,7 @@ class PartitioningScreen(ModalScreen[dict[str, Any] | None]):
 
 
 class DiskConfigurationScreen(ModalScreen[dict[str, Any] | None]):
-    """Top-level disk submenu matching Archinstall's menu hierarchy."""
+    """Top-level disk configuration menu."""
     BINDINGS = [("escape", "cancel", "Back")]
 
     def action_cancel(self) -> None:
