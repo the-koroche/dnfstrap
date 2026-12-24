@@ -4,10 +4,49 @@ This module is intentionally UI-only: it does not probe or modify block devices.
 """
 from __future__ import annotations
 
+import json
+import subprocess
+
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Header, Input, Label, Select, Static
+
+
+def scan_physical_disks() -> list[tuple[str, str]]:
+    """Read physical disk metadata using lsblk; never open devices for writing."""
+    command = [
+        "lsblk", "--json", "--bytes", "--paths", "--nodeps",
+        "--output", "PATH,TYPE,SIZE,MODEL,TRAN,RM,RO",
+    ]
+    completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=8)
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError as error:
+        raise RuntimeError("lsblk returned invalid JSON") from error
+
+    disks: list[tuple[str, str]] = []
+    for device in payload.get("blockdevices", []):
+        if device.get("type") != "disk" or not device.get("path"):
+            continue
+        path = str(device["path"])
+        model = " ".join(str(device.get("model") or "").split()) or "Unknown model"
+        size = float(device.get("size") or 0)
+        units = ("B", "KiB", "MiB", "GiB", "TiB", "PiB")
+        unit_index = 0
+        while size >= 1024 and unit_index < len(units) - 1:
+            size /= 1024
+            unit_index += 1
+        label = f"{model} · {size:.1f} {units[unit_index]} · {path}"
+        transport = str(device.get("tran") or "").upper()
+        if transport:
+            label += f" · {transport}"
+        if device.get("rm"):
+            label += " · removable"
+        if device.get("ro"):
+            label += " · read-only"
+        disks.append((label, path))
+    return disks
 
 
 FILESYSTEMS = [
