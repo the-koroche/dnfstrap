@@ -421,10 +421,20 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
                 return
             index, item = selected
             if action == "delete":
-                self.storage_layout.pop(index)
+                selected_device = item.get("device", "")
+                removed_devices = {selected_device}
+                remaining: list[dict[str, str]] = []
+                for candidate in self.storage_layout:
+                    candidate_device = candidate.get("device", "")
+                    if candidate_device in removed_devices or candidate.get("parent", "") in removed_devices:
+                        if candidate_device:
+                            removed_devices.add(candidate_device)
+                    else:
+                        remaining.append(candidate)
+                self.storage_layout = remaining
                 self.has_local_edits = True
                 self.refresh_layout()
-                self.notify("Removed from the draft. No disk was changed.")
+                self.notify("Selected object and its child objects removed from the draft. No disk was changed.")
                 return
             field = {"rename": "name", "format": "filesystem", "resize": "size", "mountpoint": "mountpoint", "flags": "flags"}[action]
             title = {"rename": "Rename storage object", "format": "Select filesystem", "resize": "Set size", "mountpoint": "Assign mountpoint", "flags": "Edit partition flags"}[action]
