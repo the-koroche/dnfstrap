@@ -38,17 +38,17 @@ PAGES: list[dict[str, Any]] = [
         "description": "Describe the intended storage layout. This is a configuration preview only; no disks are changed or even probed.",
         "fields": [
             {"id": "install_target", "label": "Installation target", "kind": "select", "choices": [("Physical disk", "disk"), ("Existing mountpoints", "mountpoints"), ("Directory (bootstrap)", "directory")], "default": "disk"},
-            {"id": "target_disk", "label": "Target disk (example: /dev/nvme0n1)", "kind": "input", "default": ""},
-            {"id": "bootstrap_directory", "label": "Bootstrap directory", "kind": "input", "default": "/mnt/fedora-root"},
-            {"id": "partitioning", "label": "Partitioning method", "kind": "select", "choices": [("Guided", "guided"), ("Manual", "manual"), ("Use existing mountpoints", "existing")], "default": "guided"},
-            {"id": "partition_table", "label": "Partition table", "kind": "select", "choices": [("GPT", "gpt"), ("MBR / DOS", "mbr")], "default": "gpt"},
-            {"id": "filesystem", "label": "Root filesystem", "kind": "select", "choices": [("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs")], "default": "btrfs"},
-            {"id": "btrfs_layout", "label": "Btrfs layout", "kind": "select", "choices": [("Default subvolumes", "default"), ("Single root subvolume", "single"), ("Custom", "custom")], "default": "default"},
-            {"id": "mountpoints", "label": "Mountpoints (one per line, e.g. /dev/sda2 /)", "kind": "textarea", "default": ""},
-            {"id": "use_luks", "label": "Use LUKS2 encryption", "kind": "checkbox", "default": False},
-            {"id": "use_lvm", "label": "Use LVM", "kind": "checkbox", "default": False},
-            {"id": "use_swap", "label": "Configure swap", "kind": "checkbox", "default": True},
-            {"id": "swap_type", "label": "Swap type", "kind": "select", "choices": [("zram", "zram"), ("Partition", "partition"), ("Swap file", "file"), ("None", "none")], "default": "zram"},
+            {"id": "target_disk", "label": "Target disk (example: /dev/nvme0n1)", "kind": "input", "default": "", "visible_if": {"install_target": "disk"}},
+            {"id": "bootstrap_directory", "label": "Bootstrap directory", "kind": "input", "default": "/mnt/fedora-root", "visible_if": {"install_target": "directory"}},
+            {"id": "partitioning", "label": "Partitioning method", "kind": "select", "choices": [("Guided", "guided"), ("Manual", "manual")], "default": "guided", "visible_if": {"install_target": "disk"}},
+            {"id": "partition_table", "label": "Partition table", "kind": "select", "choices": [("GPT", "gpt"), ("MBR / DOS", "mbr")], "default": "gpt", "visible_if": {"install_target": "disk"}},
+            {"id": "filesystem", "label": "Root filesystem", "kind": "select", "choices": [("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs")], "default": "btrfs", "visible_if": {"install_target": "disk"}},
+            {"id": "btrfs_layout", "label": "Btrfs layout", "kind": "select", "choices": [("Default subvolumes", "default"), ("Single root subvolume", "single"), ("Custom", "custom")], "default": "default", "visible_if": {"install_target": "disk", "filesystem": "btrfs"}},
+            {"id": "mountpoints", "label": "Mountpoints (one per line, e.g. /dev/sda2 /)", "kind": "textarea", "default": "", "visible_if": {"install_target": "mountpoints"}},
+            {"id": "use_luks", "label": "Use LUKS2 encryption", "kind": "checkbox", "default": False, "visible_if": {"install_target": "disk"}},
+            {"id": "use_lvm", "label": "Use LVM", "kind": "checkbox", "default": False, "visible_if": {"install_target": "disk"}},
+            {"id": "use_swap", "label": "Configure swap", "kind": "checkbox", "default": True, "visible_if": {"install_target": "disk"}},
+            {"id": "swap_type", "label": "Swap type", "kind": "select", "choices": [("zram", "zram"), ("Partition", "partition"), ("Swap file", "file")], "default": "zram", "visible_if": {"install_target": "disk", "use_swap": True}},
         ],
     },
     {
@@ -56,7 +56,7 @@ PAGES: list[dict[str, Any]] = [
         "description": "Choose how administrative access and regular accounts should be configured. Passwords are deliberately not collected in this UX prototype.",
         "fields": [
             {"id": "root_account", "label": "Root account", "kind": "select", "choices": [("Locked", "locked"), ("Enable root account", "enabled")], "default": "locked"},
-            {"id": "root_password_policy", "label": "Root password", "kind": "select", "choices": [("Ask during installation", "prompt"), ("No root password", "none")], "default": "none"},
+            {"id": "root_password_policy", "label": "Root password", "kind": "select", "choices": [("Ask during installation", "prompt"), ("No root password", "none")], "default": "none", "visible_if": {"root_account": "enabled"}},
             {"id": "users", "label": "User accounts (one username per line)", "kind": "textarea", "default": ""},
             {"id": "sudo_users", "label": "Users granted sudo / wheel access (one per line)", "kind": "textarea", "default": ""},
             {"id": "create_home", "label": "Create home directories", "kind": "checkbox", "default": True},
@@ -79,7 +79,7 @@ PAGES: list[dict[str, Any]] = [
         "fields": [
             {"id": "network_mode", "label": "Network setup", "kind": "select", "choices": [("Copy current Fedora NetworkManager configuration", "copy_current"), ("Use default NetworkManager configuration", "default"), ("Configure without networking", "offline")], "default": "copy_current"},
             {"id": "network_hostname", "label": "Hostname", "kind": "input", "default": "fedora"},
-            {"id": "network_backend", "label": "Network backend", "kind": "select", "choices": [("NetworkManager", "NetworkManager"), ("systemd-networkd", "systemd-networkd")], "default": "NetworkManager"},
+            {"id": "network_backend", "label": "Network backend", "kind": "select", "choices": [("NetworkManager", "NetworkManager"), ("systemd-networkd", "systemd-networkd")], "default": "NetworkManager", "visible_if": {"network_mode": ["copy_current", "default"]}},
         ],
     },
     {
@@ -98,17 +98,30 @@ PAGES: list[dict[str, Any]] = [
         "description": "Set package manager defaults for the target system. These values are only saved to the configuration file.",
         "fields": [
             {"id": "include_dnf", "label": "Include DNF configuration package in the installed system", "kind": "checkbox", "default": True},
-            {"id": "parallel_downloads", "label": "Parallel downloads", "kind": "input", "default": "8"},
-            {"id": "assumeyes", "label": "Prefer yes by default (assumeyes)", "kind": "checkbox", "default": True},
-            {"id": "weak_deps", "label": "Install weak dependencies", "kind": "checkbox", "default": True},
-            {"id": "fastest_mirror", "label": "Prefer the fastest mirror", "kind": "checkbox", "default": True},
-            {"id": "third_party", "label": "Enable Fedora third-party repositories", "kind": "checkbox", "default": False},
-            {"id": "rpm_fusion", "label": "Enable RPM Fusion (free and nonfree)", "kind": "checkbox", "default": False},
-            {"id": "copr_repositories", "label": "COPR repositories (one owner/project per line)", "kind": "textarea", "default": ""},
-            {"id": "extra_repositories", "label": "Additional repository URLs (one per line)", "kind": "textarea", "default": ""},
+            {"id": "parallel_downloads", "label": "Parallel downloads", "kind": "input", "default": "8", "visible_if": {"include_dnf": True}},
+            {"id": "assumeyes", "label": "Prefer yes by default (assumeyes)", "kind": "checkbox", "default": True, "visible_if": {"include_dnf": True}},
+            {"id": "weak_deps", "label": "Install weak dependencies", "kind": "checkbox", "default": True, "visible_if": {"include_dnf": True}},
+            {"id": "fastest_mirror", "label": "Prefer the fastest mirror", "kind": "checkbox", "default": True, "visible_if": {"include_dnf": True}},
+            {"id": "third_party", "label": "Enable Fedora third-party repositories", "kind": "checkbox", "default": False, "visible_if": {"include_dnf": True}},
+            {"id": "rpm_fusion", "label": "Enable RPM Fusion (free and nonfree)", "kind": "checkbox", "default": False, "visible_if": {"include_dnf": True, "third_party": True}},
+            {"id": "copr_repositories", "label": "COPR repositories (one owner/project per line)", "kind": "textarea", "default": "", "visible_if": {"include_dnf": True, "third_party": True}},
+            {"id": "extra_repositories", "label": "Additional repository URLs (one per line)", "kind": "textarea", "default": "", "visible_if": {"include_dnf": True, "third_party": True}},
         ],
     },
 ]
+
+
+def field_is_visible(field: dict[str, Any], values: dict[str, Any]) -> bool:
+    """Return whether a field applies to the current configuration state."""
+    conditions = field.get("visible_if", {})
+    for key, expected in conditions.items():
+        actual = values.get(key)
+        if isinstance(expected, list):
+            if actual not in expected:
+                return False
+        elif actual != expected:
+            return False
+    return True
 
 
 def default_state() -> dict[str, Any]:
@@ -232,20 +245,21 @@ class WizardPage(ModalScreen):
                 for field in self.definition["fields"]:
                     key = field["id"]
                     value = self.values.get(key, field.get("default"))
-                    yield Label(field["label"], classes="field-label")
-                    widget_id = f"field-{key}"
-                    kind = field["kind"]
-                    if kind == "select":
-                        yield Select(field["choices"], value=value, allow_blank=False, id=widget_id)
-                    elif kind == "checkbox":
-                        yield Checkbox("Enabled", value=bool(value), id=widget_id)
-                    elif kind == "multi":
-                        for label, choice in field["choices"]:
-                            yield Checkbox(label, value=choice in (value or []), id=f"{widget_id}-{choice}")
-                    elif kind == "textarea":
-                        yield TextArea(str(value or ""), id=widget_id)
-                    else:
-                        yield Input(value=str(value or ""), id=widget_id)
+                    with Vertical(id=f"field-row-{key}"):
+                        yield Label(field["label"], classes="field-label")
+                        widget_id = f"field-{key}"
+                        kind = field["kind"]
+                        if kind == "select":
+                            yield Select(field["choices"], value=value, allow_blank=False, id=widget_id)
+                        elif kind == "checkbox":
+                            yield Checkbox("Enabled", value=bool(value), id=widget_id)
+                        elif kind == "multi":
+                            for label, choice in field["choices"]:
+                                yield Checkbox(label, value=choice in (value or []), id=f"{widget_id}-{choice}")
+                        elif kind == "textarea":
+                            yield TextArea(str(value or ""), id=widget_id)
+                        else:
+                            yield Input(value=str(value or ""), id=widget_id)
             with Horizontal(id="page-actions"):
                 yield Button("Back", id="back")
                 yield Button("Continue", id="next", variant="primary")
@@ -253,6 +267,21 @@ class WizardPage(ModalScreen):
 
     def action_go_back(self) -> None:
         self.dismiss({"_navigation": "back"})
+
+    def on_mount(self) -> None:
+        self.refresh_field_visibility()
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        self.refresh_field_visibility()
+
+    def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
+        self.refresh_field_visibility()
+
+    def refresh_field_visibility(self) -> None:
+        values = self.collect()
+        for field in self.definition["fields"]:
+            row = self.query_one(f"#field-row-{field['id']}", Vertical)
+            row.display = field_is_visible(field, values)
 
     def collect(self) -> dict[str, Any]:
         result = dict(self.values)
