@@ -38,7 +38,7 @@ PAGES: list[dict[str, Any]] = [
     },
     {
         "title": "Disk configuration",
-        "description": "Choose the installation target and edit its storage layout. The editor currently keeps an in-memory draft only.",
+        "description": "Choose the installation target, inspect its existing storage layout and edit an in-memory draft. No disk changes are performed.",
         "fields": [
             {"id": "install_target", "label": "Installation target", "kind": "select", "choices": [("Physical disk", "disk"), ("Existing mountpoints", "mountpoints"), ("Directory (bootstrap)", "directory")], "default": "disk"},
             {"id": "target_disk", "label": "Target disk", "kind": "disk_select", "default": "", "visible_if": {"install_target": "disk"}},
