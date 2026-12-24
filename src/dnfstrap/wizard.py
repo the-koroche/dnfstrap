@@ -410,7 +410,7 @@ class ReviewScreen(WizardScreen):
     #review-actions Button { min-width: 16; }
     .muted { color: $text-muted; }
     """
-    BINDINGS = [("escape", "go_back", "Back")]
+    BINDINGS = [("ctrl+g", "request_exit", "Quit"), ("escape", "go_back", "Back")]
     def __init__(self, values: dict[str, Any]):
         super().__init__()
         self.values = values
@@ -454,6 +454,7 @@ class ReviewScreen(WizardScreen):
 
 
 class DnfstrapApp(App[None]):
+    BINDINGS = [("ctrl+g", "request_exit", "Quit")]
     TITLE = "dnfstrap"
     SUB_TITLE = "Fedora configuration wizard"
     CSS = """
