@@ -4,8 +4,6 @@ This module is intentionally UI-only: it does not probe or modify block devices.
 """
 from __future__ import annotations
 
-from typing import Any
-
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
@@ -21,7 +19,14 @@ FILESYSTEMS = [
 ]
 
 
-class StoragePropertyDialog(ModalScreen[dict[str, str] | None]):
+class StorageModalScreen(ModalScreen):
+    BINDINGS = [("ctrl+g", "request_exit", "Quit")]
+
+    def action_request_exit(self) -> None:
+        self.app.action_request_exit()
+
+
+class StoragePropertyDialog(StorageModalScreen[dict[str, str] | None]):
     CSS = """
     StoragePropertyDialog { align: center middle; }
     #storage-property-card { width: 64; height: auto; border: round $primary; padding: 1 2; background: $surface; }
@@ -58,7 +63,7 @@ class StoragePropertyDialog(ModalScreen[dict[str, str] | None]):
             self.dismiss({self.field: str(value)})
 
 
-class CreateStorageDialog(ModalScreen[dict[str, str] | None]):
+class CreateStorageDialog(StorageModalScreen[dict[str, str] | None]):
     CSS = """
     CreateStorageDialog { align: center middle; }
     #create-storage-card { width: 72; height: auto; max-height: 90%; border: round $primary; padding: 1 2; background: $surface; }
@@ -122,7 +127,7 @@ class CreateStorageDialog(ModalScreen[dict[str, str] | None]):
         self.dismiss(result)
 
 
-class CreateStorageMenu(ModalScreen[str | None]):
+class CreateStorageMenu(StorageModalScreen[str | None]):
     CSS = """
     CreateStorageMenu { align: center middle; }
     #create-menu-card { width: 42; height: auto; border: round $primary; padding: 1 2; background: $surface; }
@@ -139,10 +144,11 @@ class CreateStorageMenu(ModalScreen[str | None]):
         yield Footer()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        self.dismiss(None if event.button.id == "cancel" else event.button.label)
+        kinds = {"volume": "Volume", "luks": "LUKS", "lvm": "LVM"}
+        self.dismiss(kinds.get(event.button.id))
 
 
-class StorageEditorScreen(ModalScreen[list[dict[str, str]]]):
+class StorageEditorScreen(StorageModalScreen[list[dict[str, str]]]):
     """Edit a storage layout draft without touching real devices."""
 
     CSS = """
@@ -193,12 +199,22 @@ class StorageEditorScreen(ModalScreen[list[dict[str, str]]]):
         if not self.layout:
             lines.extend(["└── No storage objects in this draft.", "", "Use Create to add a Volume, LUKS container or LVM group."])
         else:
+            depths: list[int] = []
             for index, item in enumerate(self.layout):
+                parent = item.get("parent") or item.get("device", "")
+                parent_index = None
+                for candidate_index, candidate in enumerate(self.layout[:index]):
+                    candidate_name = candidate.get("name", "")
+                    candidate_device = candidate.get("device", "")
+                    if parent and parent in (candidate_name, candidate_device, f"/dev/mapper/{candidate_name}"):
+                        parent_index = candidate_index
+                depth = depths[parent_index] + 1 if parent_index is not None else 1
+                depths.append(depth)
                 kind = item.get("kind", "volume")
-                label = item.get("device") or item.get("name") or f"{kind} {index + 1}"
-                details = [item.get("size", ""), item.get("filesystem", ""), item.get("mountpoint", "")]
-                suffix = " · ".join(part for part in details if part)
-                prefix = "└── " if index == len(self.layout) - 1 else "├── "
+                label = item.get("name") or item.get("device") or f"{kind} {index + 1}"
+                details = [item.get("device", ""), item.get("size", ""), item.get("filesystem", ""), item.get("mountpoint", "")]
+                suffix = " · ".join(part for part in details if part and part != label)
+                prefix = "    " * (depth - 1) + ("└── " if index == len(self.layout) - 1 else "├── ")
                 lines.append(f"{prefix}{label}  [{kind.upper()}]" + (f"  {suffix}" if suffix else ""))
                 choices.append((f"{label} · {kind.upper()}", str(index)))
         self.query_one("#storage-tree", Static).update("\n".join(lines))
