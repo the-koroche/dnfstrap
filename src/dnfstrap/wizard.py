@@ -123,23 +123,6 @@ def default_state() -> dict[str, Any]:
     for page in PAGES:
         for field in page["fields"]:
             values[field["id"]] = field.get("default")
-    # Storage editor draft; not exported or applied at this UI stage.
-    values["storage_layout"] = []
-    # Retain defaults required by the existing export until storage YAML is redesigned.
-    values.update({
-        "partitioning": "guided",
-        "manual_partitions": "",
-        "partition_table": "gpt",
-        "filesystem": "btrfs",
-        "btrfs_layout": "default",
-        "use_luks": False,
-        "luks_mapper_name": "fedora-root",
-        "use_lvm": False,
-        "lvm_volume_group": "fedora",
-        "use_swap": True,
-        "swap_type": "zram",
-        "swap_size": "8GiB",
-    })
     return values
 
 
@@ -152,15 +135,15 @@ def build_export(values: dict[str, Any]) -> dict[str, Any]:
             "target": values["install_target"],
             "disk": values["target_disk"] or None if values["install_target"] == "disk" else None,
             "bootstrap_directory": values["bootstrap_directory"] if values["install_target"] == "directory" else None,
-            "partitioning": values["partitioning"] if values["install_target"] == "disk" else None,
-            "manual_layout": [line.strip() for line in values["manual_partitions"].splitlines() if line.strip()] if values["install_target"] == "disk" and values["partitioning"] == "manual" else [],
-            "partition_table": values["partition_table"] if values["install_target"] == "disk" else None,
-            "filesystem": values["filesystem"] if values["install_target"] == "disk" else None,
-            "btrfs_layout": values["btrfs_layout"] if values["install_target"] == "disk" and values["filesystem"] == "btrfs" else None,
+            "partitioning": values.get("partitioning", "guided") if values["install_target"] == "disk" else None,
+            "manual_layout": [line.strip() for line in values.get("manual_partitions", "").splitlines() if line.strip()] if values["install_target"] == "disk" and values.get("partitioning", "guided") == "manual" else [],
+            "partition_table": values.get("partition_table", "gpt") if values["install_target"] == "disk" else None,
+            "filesystem": values.get("filesystem", "btrfs") if values["install_target"] == "disk" else None,
+            "btrfs_layout": values.get("btrfs_layout", "default") if values["install_target"] == "disk" and values.get("filesystem", "btrfs") == "btrfs" else None,
             "mountpoints": [line.strip() for line in values["mountpoints"].splitlines() if line.strip()] if values["install_target"] == "mountpoints" else [],
-            "encryption": {"enabled": values["use_luks"] if values["install_target"] == "disk" else False, "type": "luks2", "mapper_name": values["luks_mapper_name"] if values["install_target"] == "disk" and values["use_luks"] else None},
-            "lvm": {"enabled": values["use_lvm"] if values["install_target"] == "disk" else False, "volume_group": values["lvm_volume_group"] if values["install_target"] == "disk" and values["use_lvm"] else None},
-            "swap": {"enabled": values["use_swap"] if values["install_target"] == "disk" else False, "type": values["swap_type"] if values["install_target"] == "disk" and values["use_swap"] else None, "size": values["swap_size"] if values["install_target"] == "disk" and values["use_swap"] and values["swap_type"] in ("partition", "file") else None},
+            "encryption": {"enabled": values.get("use_luks", False) if values["install_target"] == "disk" else False, "type": "luks2", "mapper_name": values.get("luks_mapper_name", "fedora-root") if values["install_target"] == "disk" and values.get("use_luks", False) else None},
+            "lvm": {"enabled": values.get("use_lvm", False) if values["install_target"] == "disk" else False, "volume_group": values.get("lvm_volume_group", "fedora") if values["install_target"] == "disk" and values.get("use_lvm", False) else None},
+            "swap": {"enabled": values.get("use_swap", True) if values["install_target"] == "disk" else False, "type": values.get("swap_type", "zram") if values["install_target"] == "disk" and values.get("use_swap", True) else None, "size": values.get("swap_size", "8GiB") if values["install_target"] == "disk" and values.get("use_swap", True) and values.get("swap_type", "zram") in ("partition", "file") else None},
         },
         "users": {
             "root": {"state": values["root_account"], "password_policy": values["root_password_policy"]},
