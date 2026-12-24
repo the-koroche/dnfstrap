@@ -291,7 +291,7 @@ class WizardPage(WizardScreen):
                         if kind == "select":
                             yield Select(field["choices"], value=value, allow_blank=False, id=widget_id)
                         elif kind == "disk_select":
-                            yield Select([("Scanning disks…", "")], value="", allow_blank=True, id=widget_id)
+                            yield Select([], prompt="Select a disk...", allow_blank=True, id=widget_id)
                         elif kind == "checkbox":
                             yield Checkbox("Enabled", value=bool(value), id=widget_id)
                         elif kind == "multi":
@@ -327,13 +327,12 @@ class WizardPage(WizardScreen):
         try:
             disks = scan_physical_disks()
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
-            selector.set_options([("Disk scan failed — use Refresh to retry", "")])
+            selector.set_options([])
             selector.clear()
+            self.refresh_disk_controls()
             self.notify(f"Unable to scan disks: {error}", severity="error", timeout=8)
             return
-        options = [("Select a disk...", "")] + [(label, path) for label, path in disks]
-        if not options:
-            options = [("No physical disks detected", "")]
+        options = [(label, path) for label, path in disks]
         selector.set_options(options)
         available = {path for _, path in disks}
         if previous in available:
@@ -341,19 +340,32 @@ class WizardPage(WizardScreen):
         elif self.values.get("target_disk") in available:
             selector.value = self.values["target_disk"]
         else:
-            selector.value = ""
+            selector.clear()
+        self.refresh_disk_controls()
 
     def on_select_changed(self, event: Select.Changed) -> None:
         self.refresh_field_visibility()
+        self.refresh_disk_controls()
 
     def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
         self.refresh_field_visibility()
+
+    def refresh_disk_controls(self) -> None:
+        if self.index != 1:
+            return
+        install_target = self.query_one("#field-install_target", Select).value
+        target_disk = self.query_one("#field-target_disk", Select).value
+        disk_mode = install_target == "disk"
+        disk_selected = isinstance(target_disk, str) and bool(target_disk)
+        self.query_one("#partition-editor", Button).disabled = not (disk_mode and disk_selected)
+        self.query_one("#next", Button).disabled = disk_mode and not disk_selected
 
     def refresh_field_visibility(self) -> None:
         values = self.collect()
         for field in self.definition["fields"]:
             row = self.query_one(f"#field-row-{field['id']}", Vertical)
             row.display = field_is_visible(field, values)
+        self.refresh_disk_controls()
 
     def collect(self) -> dict[str, Any]:
         result = dict(self.values)
