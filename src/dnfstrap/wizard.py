@@ -8,6 +8,7 @@ import subprocess
 
 import yaml
 from textual.app import App, ComposeResult
+from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Select, Static, TextArea
@@ -186,7 +187,7 @@ def build_export(values: dict[str, Any]) -> dict[str, Any]:
 class WizardScreen(ModalScreen):
     """Shared screen behavior for wizard-wide keyboard shortcuts."""
 
-    BINDINGS = [("ctrl+g", "request_exit", "Quit")]
+    BINDINGS = [Binding("ctrl+g", "request_exit", "Quit", show=True, priority=True)]
 
     def action_request_exit(self) -> None:
         self.app.action_request_exit()
@@ -232,7 +233,7 @@ class ConfirmExitScreen(WizardScreen):
     #exit-confirm-actions Button { width: 1fr; }
     """
 
-    BINDINGS = [("ctrl+g", "request_exit", "Quit"), ("escape", "cancel", "Cancel")]
+    BINDINGS = [Binding("ctrl+g", "request_exit", "Quit", show=True, priority=True), ("escape", "cancel", "Cancel")]
 
     def compose(self) -> ComposeResult:
         with Vertical(id="exit-confirm-card"):
@@ -255,7 +256,7 @@ class ConfirmExitScreen(WizardScreen):
 
 
 class WizardPage(WizardScreen):
-    BINDINGS = [("ctrl+g", "request_exit", "Quit"), ("escape", "go_back", "Back")]
+    BINDINGS = [Binding("ctrl+g", "request_exit", "Quit", show=True, priority=True), ("escape", "go_back", "Back")]
     CSS = """
     #page-shell { height: 1fr; padding: 1 3; }
     #page-heading { text-style: bold; color: $text; }
@@ -422,7 +423,7 @@ class ReviewScreen(WizardScreen):
     #review-actions Button { min-width: 16; }
     .muted { color: $text-muted; }
     """
-    BINDINGS = [("ctrl+g", "request_exit", "Quit"), ("escape", "go_back", "Back")]
+    BINDINGS = [Binding("ctrl+g", "request_exit", "Quit", show=True, priority=True), ("escape", "go_back", "Back")]
     def __init__(self, values: dict[str, Any]):
         super().__init__()
         self.values = values
@@ -466,7 +467,7 @@ class ReviewScreen(WizardScreen):
 
 
 class DnfstrapApp(App[None]):
-    BINDINGS = [("ctrl+g", "request_exit", "Quit")]
+    BINDINGS = [Binding("ctrl+g", "request_exit", "Quit", show=True, priority=True)]
     TITLE = "dnfstrap"
     SUB_TITLE = "Fedora configuration wizard"
     CSS = """
