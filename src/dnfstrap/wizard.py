@@ -41,14 +41,18 @@ PAGES: list[dict[str, Any]] = [
             {"id": "target_disk", "label": "Target disk (example: /dev/nvme0n1)", "kind": "input", "default": "", "visible_if": {"install_target": "disk"}},
             {"id": "bootstrap_directory", "label": "Bootstrap directory", "kind": "input", "default": "/mnt/fedora-root", "visible_if": {"install_target": "directory"}},
             {"id": "partitioning", "label": "Partitioning method", "kind": "select", "choices": [("Guided", "guided"), ("Manual", "manual")], "default": "guided", "visible_if": {"install_target": "disk"}},
+            {"id": "manual_partitions", "label": "Manual partition layout (one partition per line)", "kind": "textarea", "default": "", "visible_if": {"install_target": "disk", "partitioning": "manual"}},
             {"id": "partition_table", "label": "Partition table", "kind": "select", "choices": [("GPT", "gpt"), ("MBR / DOS", "mbr")], "default": "gpt", "visible_if": {"install_target": "disk"}},
             {"id": "filesystem", "label": "Root filesystem", "kind": "select", "choices": [("Btrfs", "btrfs"), ("ext4", "ext4"), ("XFS", "xfs")], "default": "btrfs", "visible_if": {"install_target": "disk"}},
             {"id": "btrfs_layout", "label": "Btrfs layout", "kind": "select", "choices": [("Default subvolumes", "default"), ("Single root subvolume", "single"), ("Custom", "custom")], "default": "default", "visible_if": {"install_target": "disk", "filesystem": "btrfs"}},
             {"id": "mountpoints", "label": "Mountpoints (one per line, e.g. /dev/sda2 /)", "kind": "textarea", "default": "", "visible_if": {"install_target": "mountpoints"}},
             {"id": "use_luks", "label": "Use LUKS2 encryption", "kind": "checkbox", "default": False, "visible_if": {"install_target": "disk"}},
+            {"id": "luks_mapper_name", "label": "LUKS mapper name", "kind": "input", "default": "fedora-root", "visible_if": {"install_target": "disk", "use_luks": True}},
             {"id": "use_lvm", "label": "Use LVM", "kind": "checkbox", "default": False, "visible_if": {"install_target": "disk"}},
+            {"id": "lvm_volume_group", "label": "LVM volume group name", "kind": "input", "default": "fedora", "visible_if": {"install_target": "disk", "use_lvm": True}},
             {"id": "use_swap", "label": "Configure swap", "kind": "checkbox", "default": True, "visible_if": {"install_target": "disk"}},
             {"id": "swap_type", "label": "Swap type", "kind": "select", "choices": [("zram", "zram"), ("Partition", "partition"), ("Swap file", "file")], "default": "zram", "visible_if": {"install_target": "disk", "use_swap": True}},
+            {"id": "swap_size", "label": "Swap size (for partition or file)", "kind": "input", "default": "8GiB", "visible_if": {"install_target": "disk", "use_swap": True, "swap_type": ["partition", "file"]}},
         ],
     },
     {
@@ -219,10 +223,10 @@ class WizardPage(ModalScreen):
     BINDINGS = [("escape", "go_back", "Back")]
     CSS = """
     WizardPage { }
-    #page-shell { height: 1fr; padding: 1 3; }
+    #page-shell { height: 1fr; min-height: 0; padding: 1 3; }
     #page-heading { text-style: bold; color: $text; }
     #page-description { color: $text-muted; margin-bottom: 1; }
-    #page-fields { height: 1fr; border: round $primary; padding: 1 2; }
+    #page-fields { height: 1fr; min-height: 0; overflow-y: auto; border: round $primary; padding: 1 2; }
     .field-label { margin-top: 1; color: $text; }
     .field-help { color: $text-muted; }
     #page-actions { height: auto; margin-top: 1; }
