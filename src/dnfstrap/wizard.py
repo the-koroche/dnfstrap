@@ -8,11 +8,10 @@ import json
 import yaml
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.screen import Screen
+from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Select, Static, TextArea
 
 
-ROOT = Path(__file__).resolve().parents[2]
 LOCALE_DIR = Path(__file__).resolve().parent / "locales"
 
 
@@ -175,7 +174,7 @@ def build_export(values: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class WelcomeScreen(Screen):
+class WelcomeScreen(ModalScreen):
     CSS = """
     WelcomeScreen { align: center middle; }
     #welcome-card { width: 76%; height: auto; border: round $primary; padding: 2 4; background: $surface; }
@@ -203,7 +202,7 @@ class WelcomeScreen(Screen):
             self.dismiss("continue")
 
 
-class WizardPage(Screen):
+class WizardPage(ModalScreen):
     BINDINGS = [("escape", "go_back", "Back")]
     CSS = """
     WizardPage { }
@@ -287,7 +286,7 @@ class WizardPage(Screen):
                 self.notify(str(error), severity="error")
 
 
-class ReviewScreen(Screen):
+class ReviewScreen(ModalScreen):
     CSS = """
     ReviewScreen #review-shell { height: 1fr; padding: 1 3; }
     #review-content { height: 1fr; border: round $primary; padding: 1 2; }
