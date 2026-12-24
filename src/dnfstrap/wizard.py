@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 import json
+import subprocess
 
 import yaml
 from textual.app import App, ComposeResult
