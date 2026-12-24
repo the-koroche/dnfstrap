@@ -85,10 +85,21 @@ def scan_disk_layout(disk: str) -> list[dict[str, str]]:
 
     def visit(node: dict[str, Any], parent: str = "") -> None:
         path = str(node.get("path") or "")
-        kind = str(node.get("type") or "unknown")
+        kind = str(node.get("type") or "unknown").lower()
+        filesystem = str(node.get("fstype") or "")
+        if filesystem.lower() == "crypto_luks":
+            storage_kind = "luks"
+        elif kind == "crypt":
+            storage_kind = "volume"
+        elif kind == "disk":
+            storage_kind = "disk"
+        elif kind == "part":
+            storage_kind = "partition"
+        else:
+            storage_kind = kind
         if path:
             entry = {
-                "kind": "disk" if kind == "disk" else ("partition" if kind == "part" else kind),
+                "kind": storage_kind,
                 "device": path,
                 "parent": parent,
                 "name": str(node.get("partlabel") or node.get("label") or path),
@@ -341,6 +352,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             nodes[item.get("device") or device] = node
 
         for node in nodes.values():
+            node.allow_expand = bool(node.children)
             if node.children:
                 node.expand()
         if tree.root.children:
@@ -357,7 +369,8 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             "disk": "Disk",
             "partition": "Volume",
             "part": "Volume",
-            "crypt": "LUKS",
+            "volume": "Volume",
+            "crypt": "Volume",
             "luks": "LUKS",
             "lvm": "Logical Volume",
             "vg": "LVM Volume Group",
@@ -369,11 +382,11 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
         kind = (selected or {}).get("kind", "").lower()
         visible = {
             "create": selected is None or kind in {"disk", "partition", "crypt", "luks", "vg"},
-            "delete": kind in {"partition", "crypt", "luks", "lvm", "vg", "lv"},
-            "rename": kind in {"partition", "crypt", "luks", "lvm", "vg", "lv"},
-            "format": kind in {"partition", "lvm", "lv"},
-            "resize": kind in {"partition", "lvm", "lv"},
-            "mountpoint": kind in {"partition", "lvm", "lv"},
+            "delete": kind in {"partition", "volume", "crypt", "luks", "lvm", "vg", "lv"},
+            "rename": kind in {"partition", "volume", "crypt", "luks", "lvm", "vg", "lv"},
+            "format": kind in {"partition", "volume", "lvm", "lv"},
+            "resize": kind in {"partition", "volume", "lvm", "lv"},
+            "mountpoint": kind in {"partition", "volume", "lvm", "lv"},
             "flags": kind == "partition",
             "delete-all": kind == "disk",
             "initialize": kind == "disk",
