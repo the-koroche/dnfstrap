@@ -192,7 +192,16 @@ def build_export(values: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class WelcomeScreen(ModalScreen):
+class WizardScreen(ModalScreen):
+    """Shared screen behavior for wizard-wide keyboard shortcuts."""
+
+    BINDINGS = [("ctrl+g", "request_exit", "Quit")]
+
+    def action_request_exit(self) -> None:
+        self.app.action_request_exit()
+
+
+class WelcomeScreen(WizardScreen):
     CSS = """
     WelcomeScreen { align: center middle; }
     #welcome-card { width: 76%; height: auto; border: round $primary; padding: 2 4; background: $surface; }
@@ -220,7 +229,7 @@ class WelcomeScreen(ModalScreen):
             self.dismiss("continue")
 
 
-class ConfirmExitScreen(ModalScreen[bool]):
+class ConfirmExitScreen(WizardScreen):
     """Ask before closing the wizard and discarding the current session."""
 
     CSS = """
@@ -232,7 +241,7 @@ class ConfirmExitScreen(ModalScreen[bool]):
     #exit-confirm-actions Button { width: 1fr; }
     """
 
-    BINDINGS = [("escape", "cancel", "Cancel")]
+    BINDINGS = [("ctrl+g", "request_exit", "Quit"), ("escape", "cancel", "Cancel")]
 
     def compose(self) -> ComposeResult:
         with Vertical(id="exit-confirm-card"):
@@ -254,8 +263,8 @@ class ConfirmExitScreen(ModalScreen[bool]):
         self.dismiss(event.button.id == "confirm-exit")
 
 
-class WizardPage(ModalScreen):
-    BINDINGS = [("escape", "go_back", "Back")]
+class WizardPage(WizardScreen):
+    BINDINGS = [("ctrl+g", "request_exit", "Quit"), ("escape", "go_back", "Back")]
     CSS = """
     #page-shell { height: 1fr; padding: 1 3; }
     #page-heading { text-style: bold; color: $text; }
@@ -354,7 +363,7 @@ class WizardPage(ModalScreen):
                 self.notify(str(error), severity="error")
 
 
-class ReviewScreen(ModalScreen):
+class ReviewScreen(WizardScreen):
     CSS = """
     ReviewScreen #review-shell { height: 1fr; padding: 1 3; }
     #review-content { height: 1fr; border: round $primary; padding: 1 2; }
@@ -408,7 +417,6 @@ class ReviewScreen(ModalScreen):
 class DnfstrapApp(App[None]):
     TITLE = "dnfstrap"
     SUB_TITLE = "Fedora configuration wizard"
-    BINDINGS = [("ctrl+g", "request_exit", "Quit")]
     CSS = """
     Screen { background: $background; }
     Button.-primary { background: $primary; }
