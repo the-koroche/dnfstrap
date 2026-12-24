@@ -79,3 +79,24 @@ def test_field_visibility_supports_single_and_multiple_conditions():
         {"visible_if": {"network_mode": ["copy_current", "default"]}},
         {"network_mode": "offline"},
     )
+
+
+def test_disk_fields_follow_selected_storage_options():
+    from dnfstrap.wizard import field_is_visible
+
+    assert field_is_visible(
+        {"visible_if": {"install_target": "disk", "partitioning": "manual"}},
+        {"install_target": "disk", "partitioning": "manual"},
+    )
+    assert not field_is_visible(
+        {"visible_if": {"install_target": "disk", "partitioning": "manual"}},
+        {"install_target": "disk", "partitioning": "guided"},
+    )
+    assert field_is_visible(
+        {"visible_if": {"install_target": "disk", "use_luks": True}},
+        {"install_target": "disk", "use_luks": True},
+    )
+    assert not field_is_visible(
+        {"visible_if": {"install_target": "disk", "use_swap": True, "swap_type": ["partition", "file"]}},
+        {"install_target": "disk", "use_swap": True, "swap_type": "zram"},
+    )
