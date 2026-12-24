@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+import yaml
+
+from dnfstrap.wizard import PAGES, build_export, default_state, load_messages
+
+
+def test_default_state_covers_every_wizard_field():
+    values = default_state()
+    expected = {
+        field["id"]
+        for page in PAGES
+        for field in page["fields"]
+    }
+
+    assert set(values) == expected
+    assert values["installer_language"] == "en_US"
+    assert values["system_locale"] == "en_US.UTF-8"
+
+
+def test_export_keeps_installer_language_separate_from_system_locale():
+    values = default_state()
+    values["installer_language"] = "en_US"
+    values["system_locale"] = "ru_RU.UTF-8"
+
+    config = build_export(values)
+
+    assert config["installer"]["language"] == "en_US"
+    assert config["system"]["locale"] == "ru_RU.UTF-8"
+
+
+def test_export_is_yaml_serializable_and_configuration_only():
+    values = default_state()
+    config = build_export(values)
+    rendered = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
+    restored = yaml.safe_load(rendered)
+
+    assert restored == config
+    assert config["schema_version"] == 1
+    assert config["installation"] == {
+        "implemented": False,
+        "mode": "configuration-only",
+    }
+
+
+def test_export_contains_no_password_material():
+    values = default_state()
+    config = build_export(values)
+    rendered = yaml.safe_dump(config, sort_keys=False, allow_unicode=True).lower()
+
+    assert "password:" not in rendered
+    assert "password_hash" not in rendered
+    assert "credentials" not in rendered
+
+
+def test_interface_messages_have_english_fallback():
+    messages = load_messages("en_US")
+
+    assert messages
+    assert "welcome.title" in messages
