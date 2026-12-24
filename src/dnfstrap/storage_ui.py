@@ -97,7 +97,7 @@ def scan_disk_layout(disk: str) -> list[dict[str, str]]:
                 "fs_version": str(node.get("fsver") or ""),
                 "label": str(node.get("label") or ""),
                 "uuid": str(node.get("uuid") or ""),
-                "mountpoint": str(node.get("mountpoints") or ""),
+                "mountpoint": ", ".join(str(point) for point in (node.get("mountpoints") or []) if point),
                 "partition_label": str(node.get("partlabel") or ""),
                 "partition_uuid": str(node.get("partuuid") or ""),
                 "partition_type": str(node.get("parttype") or ""),
@@ -173,7 +173,7 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
     CreateStorageDialog { align: center middle; }
     #create-storage-card { width: 72; height: 90%; max-height: 90%; border: round $primary; padding: 1 2; background: $surface; }
     #create-storage-fields { height: 1fr; min-height: 3; }
-    #create-storage-actions { height: auto; margin-top: 1; dock: bottom; }
+    #create-storage-actions { height: auto; margin-top: 1; }
     #create-storage-actions Button { width: 1fr; }
     .storage-form-label { margin-top: 1; }
     """
@@ -284,7 +284,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             yield Static("Partition Disk", id="page-heading")
             yield Static(f"Target: {self.disk}", classes="storage-muted")
             yield Static(
-                "Draft editor only. Device discovery, compatibility checks and disk operations are not connected yet.",
+                "Existing disk metadata is read-only. Changes remain in this session's draft; no disk operations are performed.",
                 classes="storage-muted",
             )
             yield Static("", id="storage-tree")
