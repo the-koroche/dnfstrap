@@ -9,6 +9,7 @@ import subprocess
 from typing import Any
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Header, Input, Label, Select, Static, Tree
@@ -136,7 +137,7 @@ FILESYSTEMS = [
 
 
 class StorageExitMixin:
-    BINDINGS = [("ctrl+g", "request_exit", "Quit")]
+    BINDINGS = [Binding("ctrl+g", "request_exit", "Quit", show=True, priority=True)]
 
     def action_request_exit(self) -> None:
         self.app.action_request_exit()
