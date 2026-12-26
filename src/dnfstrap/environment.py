@@ -64,16 +64,18 @@ def check_environment(
     os_id: str | None = None
     os_name: str | None = None
 
+    os_release_read = True
     try:
         os_release = _read_os_release(os_release_path)
     except OSError as error:
+        os_release_read = False
         errors.append(f"Unable to read {os_release_path}: {error}")
         os_release = {}
 
     os_id = os_release.get("ID")
     os_name = os_release.get("PRETTY_NAME") or os_release.get("NAME")
 
-    if os_release and not _is_supported_os(os_release):
+    if os_release_read and not _is_supported_os(os_release):
         detected = os_name or os_id or "unknown"
         errors.append(
             f"Unsupported operating system: {detected}. "
