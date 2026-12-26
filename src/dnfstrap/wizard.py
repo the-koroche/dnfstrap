@@ -142,6 +142,14 @@ def build_export(values: dict[str, Any]) -> dict[str, Any]:
             "filesystem": values.get("filesystem", "btrfs") if values["install_target"] == "disk" else None,
             "btrfs_layout": values.get("btrfs_layout", "default") if values["install_target"] == "disk" and values.get("filesystem", "btrfs") == "btrfs" else None,
             "mountpoints": [line.strip() for line in values["mountpoints"].splitlines() if line.strip()] if values["install_target"] == "mountpoints" else [],
+            "layout": [
+                {
+                    key: item[key]
+                    for key in ("kind", "device", "parent", "name", "size_input", "filesystem", "mountpoint", "flags", "action", "partition_table", "mapper_name", "container_type", "backing_device")
+                    if key in item
+                }
+                for item in values.get("storage_layout", [])
+            ] if values["install_target"] == "disk" else [],
             "encryption": {"enabled": values.get("use_luks", False) if values["install_target"] == "disk" else False, "type": "luks2", "mapper_name": values.get("luks_mapper_name", "fedora-root") if values["install_target"] == "disk" and values.get("use_luks", False) else None},
             "lvm": {"enabled": values.get("use_lvm", False) if values["install_target"] == "disk" else False, "volume_group": values.get("lvm_volume_group", "fedora") if values["install_target"] == "disk" and values.get("use_lvm", False) else None},
             "swap": {"enabled": values.get("use_swap", True) if values["install_target"] == "disk" else False, "type": values.get("swap_type", "zram") if values["install_target"] == "disk" and values.get("use_swap", True) else None, "size": values.get("swap_size", "8GiB") if values["install_target"] == "disk" and values.get("use_swap", True) and values.get("swap_type", "zram") in ("partition", "file") else None},
