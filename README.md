@@ -21,7 +21,7 @@ The installer interface language is independent of the target system locale. Sto
 ## Safety boundary
 
 - No partitioning, formatting, encryption, mounting, account creation, network changes, package installation, or bootloader installation is performed.
-- No disk discovery is performed.
+- Physical disk discovery uses read-only system queries; no block-device changes are made.
 - The final installation action is intentionally unavailable.
 - Export writes a YAML configuration file only. It contains no passwords or other credential material.
 - The exported schema is a UX prototype and is not yet a stable installer/backend contract.
@@ -30,8 +30,14 @@ The installer interface language is independent of the target system locale. Sto
 
 Locale files live in `src/dnfstrap/locales/<locale>/messages.json`. English is currently the only available interface language; the directory and message-key structure are ready for additional translations.
 
+## Host checks
+
+Before opening the TUI, dnfstrap reads `/etc/os-release` and verifies that the host is Fedora or a RHEL-compatible distribution. It also checks that the `dnf` executable is available in `PATH` and that `dnf --version` runs successfully. These checks are read-only and do not require root privileges. Unsupported systems or missing/broken DNF installations are reported before the wizard starts.
+
 ## Requirements
 
+- Fedora or a RHEL-compatible distribution
+- A working `dnf` executable in `PATH`
 - Python 3.10+
 - Textual
 - PyYAML
