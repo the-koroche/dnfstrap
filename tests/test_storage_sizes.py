@@ -53,16 +53,14 @@ def test_invalid_size_expressions_are_rejected(expression: str) -> None:
 
 
 def test_size_is_aligned_to_device_logical_sector_size():
-    parsed = parse_size_expression("1MiB+1B", 2 * MIB, sector_size=4096) if False else parse_size_expression(
-        "1MiB", 2 * MIB, sector_size=4096
-    )
+    parsed = parse_size_expression("1MiB", 2 * MIB, sector_size=4096)
 
     assert parsed.size_bytes == MIB
     assert parsed.size_bytes % 4096 == 0
 
 
 def test_non_aligned_size_is_rounded_down_to_logical_sector():
-    parsed = parse_size_expression("1MiB-1B", 2 * MIB, sector_size=4096)
+    parsed = parse_size_expression("1048575B", 2 * MIB, sector_size=4096)
 
     assert parsed.size_bytes == MIB - 4096
     assert parsed.size_bytes % 4096 == 0
