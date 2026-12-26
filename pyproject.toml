@@ -19,7 +19,7 @@ dependencies = [
 dev = ["pytest>=8.0"]
 
 [project.scripts]
-dnfstrap = "dnfstrap.wizard:main"
+dnfstrap = "dnfstrap.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
