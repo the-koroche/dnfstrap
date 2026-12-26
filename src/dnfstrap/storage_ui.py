@@ -8,6 +8,8 @@ import json
 import subprocess
 
 from .commands import run_command
+from .formatting import format_bytes
+from .storage_sizes import SizeExpressionError, parse_size_expression
 from typing import Any
 
 from textual.app import ComposeResult
@@ -107,6 +109,7 @@ def scan_disk_layout(disk: str) -> list[dict[str, str]]:
                 "parent": parent,
                 "name": str(node.get("partlabel") or node.get("label") or path),
                 "size": _format_size(node.get("size")),
+                "size_bytes": int(node.get("size") or 0),
                 "filesystem": str(node.get("fstype") or ""),
                 "fs_version": str(node.get("fsver") or ""),
                 "label": str(node.get("label") or ""),
@@ -145,20 +148,23 @@ class StorageExitMixin:
         self.app.action_request_exit()
 
 
-class StoragePropertyDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
+class StoragePropertyDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]):
     CSS = """
     StoragePropertyDialog { align: center middle; }
     #storage-property-card { width: 64; height: auto; border: round $primary; padding: 1 2; background: $surface; }
     #storage-property-actions { height: auto; margin-top: 1; }
     #storage-property-actions Button { width: 1fr; }
+    .storage-error { color: $error; }
+    Input.invalid { border: tall $error; }
     """
 
-    def __init__(self, title: str, field: str, value: str, choices: list[tuple[str, str]] | None = None):
+    def __init__(self, title: str, field: str, value: str, choices: list[tuple[str, str]] | None = None, size_limit_bytes: int | None = None):
         super().__init__()
         self.dialog_title = title
         self.field = field
         self.value = value
         self.choices = choices
+        self.size_limit_bytes = size_limit_bytes
 
     def compose(self) -> ComposeResult:
         with Vertical(id="storage-property-card"):
@@ -167,22 +173,54 @@ class StoragePropertyDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]
                 current = self.value if self.value in [value for _, value in self.choices] else self.choices[0][1]
                 yield Select(self.choices, value=current, allow_blank=False, id="property-value")
             else:
-                yield Input(value=self.value, id="property-value")
+                initial = f"{self.value}B" if self.field == "size" and self.value.isdigit() else self.value
+                yield Input(value=initial, placeholder="100GiB or remaining-60GiB" if self.field == "size" else "", id="property-value")
+                if self.field == "size":
+                    yield Static("", id="property-size-error", classes="storage-error")
             with Horizontal(id="storage-property-actions"):
                 yield Button("Cancel", id="cancel")
                 yield Button("Save", id="save", variant="primary")
         yield Footer()
 
+    def on_mount(self) -> None:
+        if self.field == "size":
+            self.validate_size()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if self.field == "size" and event.input.id == "property-value":
+            self.validate_size()
+
+    def validate_size(self) -> Any:
+        widget = self.query_one("#property-value", Input)
+        error = self.query_one("#property-size-error", Static)
+        try:
+            if self.size_limit_bytes is None or self.size_limit_bytes <= 0:
+                raise SizeExpressionError("Unable to determine the available size limit.")
+            parse_size_expression(widget.value, self.size_limit_bytes)
+        except SizeExpressionError as exc:
+            widget.add_class("invalid")
+            error.update(str(exc))
+            return None
+        widget.remove_class("invalid")
+        error.update("")
+        return True
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel":
             self.dismiss(None)
-        else:
-            widget = self.query_one("#property-value")
-            value = widget.value if isinstance(widget, Select) else widget.value.strip()
-            self.dismiss({self.field: str(value)})
+            return
+        widget = self.query_one("#property-value")
+        if self.field == "size":
+            if not self.validate_size():
+                return
+            parsed = parse_size_expression(widget.value, self.size_limit_bytes or 0)
+            self.dismiss({"size_input": parsed.expression, "size_bytes": parsed.size_bytes, "size": format_bytes(parsed.size_bytes)})
+            return
+        value = widget.value if isinstance(widget, Select) else widget.value.strip()
+        self.dismiss({self.field: str(value)})
 
 
-class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
+class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]):
     CSS = """
     CreateStorageDialog { align: center middle; }
     #create-storage-card { width: 72; height: 90%; max-height: 90%; border: round $primary; padding: 1 2; background: $surface; }
@@ -190,11 +228,15 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
     #create-storage-actions { height: auto; margin-top: 1; }
     #create-storage-actions Button { width: 1fr; }
     .storage-form-label { margin-top: 1; }
+    .storage-error { color: $error; }
+    Input.invalid { border: tall $error; }
     """
 
-    def __init__(self, kind: str):
+    def __init__(self, kind: str, size_limit_bytes: int | None = None, existing_limit_bytes: int | None = None):
         super().__init__()
         self.kind = kind
+        self.size_limit_bytes = size_limit_bytes
+        self.existing_limit_bytes = existing_limit_bytes
 
     def compose(self) -> ComposeResult:
         with Vertical(id="create-storage-card"):
@@ -204,7 +246,8 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
                     yield Label("Operation", classes="storage-form-label")
                     yield Select([("Create new partition", "create"), ("Keep existing", "preserve"), ("Format existing", "format")], value="create", allow_blank=False, id="action")
                     yield Label("Size", classes="storage-form-label")
-                    yield Input(placeholder="100 GiB or remaining", id="size")
+                    yield Input(placeholder="100GiB, remaining, remaining-60GiB", id="size")
+                    yield Static("", id="size-error", classes="storage-error")
                     yield Label("Filesystem", classes="storage-form-label")
                     yield Select(FILESYSTEMS, value="btrfs", allow_blank=False, id="filesystem")
                     yield Label("Mountpoint", classes="storage-form-label")
@@ -238,21 +281,53 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
         if event.input.id == "size":
             self.update_create_button()
 
-    def update_create_button(self) -> None:
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "action":
+            self.update_create_button()
+
+    def current_size_limit(self) -> int | None:
         if self.kind != "Volume":
-            return
-        size = self.query_one("#size", Input).value.strip()
-        self.query_one("#create", Button).disabled = not bool(size)
+            return None
+        action = self.query_one("#action", Select).value
+        if action in {"preserve", "format"}:
+            return self.existing_limit_bytes
+        return self.size_limit_bytes
+
+    def update_create_button(self) -> Any:
+        if self.kind != "Volume":
+            return True
+        widget = self.query_one("#size", Input)
+        error = self.query_one("#size-error", Static)
+        limit = self.current_size_limit()
+        try:
+            if limit is None or limit <= 0:
+                raise SizeExpressionError("Unable to determine the available size limit.")
+            parse_size_expression(widget.value, limit)
+        except SizeExpressionError as exc:
+            widget.add_class("invalid")
+            error.update(str(exc))
+            self.query_one("#create", Button).disabled = True
+            return None
+        widget.remove_class("invalid")
+        error.update("")
+        self.query_one("#create", Button).disabled = False
+        return True
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "cancel":
             self.dismiss(None)
             return
-        if self.kind == "Volume" and not self.query_one("#size", Input).value.strip():
-            self.update_create_button()
-            return
-        result: dict[str, str] = {"kind": self.kind.lower()}
-        for key in ("name", "size", "mountpoint", "flags"):
+        if self.kind == "Volume":
+            if not self.update_create_button():
+                return
+            parsed_size = parse_size_expression(
+                self.query_one("#size", Input).value,
+                self.current_size_limit() or 0,
+            )
+        else:
+            parsed_size = None
+        result: dict[str, Any] = {"kind": self.kind.lower()}
+        for key in ("name", "mountpoint", "flags"):
             try:
                 result[key] = self.query_one(f"#{key}", Input).value.strip()
             except Exception:
@@ -262,6 +337,10 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, str] | None]):
                 result[key.replace("-", "_")] = str(self.query_one(f"#{key}", Select).value)
             except Exception:
                 pass
+        if parsed_size is not None:
+            result["size_input"] = parsed_size.expression
+            result["size_bytes"] = parsed_size.size_bytes
+            result["size"] = format_bytes(parsed_size.size_bytes)
         self.dismiss(result)
 
 
@@ -360,7 +439,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
         for index, item in enumerate(self.storage_layout):
             kind = item.get("kind", "volume")
             device = item.get("device") or item.get("name") or f"{kind} {index + 1}"
-            size = item.get("size") or ""
+            size = format_bytes(int(item["size_bytes"])) if item.get("size_bytes") is not None else (item.get("size") or "")
             filesystem = item.get("filesystem") or ""
             mountpoint = item.get("mountpoint") or ""
             display_kind = self.display_kind(kind)
@@ -474,17 +553,45 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             title = {"rename": "Rename storage object", "format": "Select filesystem", "resize": "Set size", "mountpoint": "Assign mountpoint", "flags": "Edit partition flags"}[action]
             choices = FILESYSTEMS if action == "format" else None
             current = item.get(field, "")
+            size_limit = None
+            if action == "resize":
+                parent_device = item.get("parent", "")
+                free_bytes = self.available_size_bytes(parent_device) or 0
+                size_limit = free_bytes + int(item.get("size_bytes") or 0)
+                current = str(item.get("size_bytes") or 0)
             self.app.push_screen(
-                StoragePropertyDialog(title, field, current, choices),
+                StoragePropertyDialog(title, field, current, choices, size_limit),
                 callback=lambda result: self.property_result(index, result),
             )
+
+    def available_size_bytes(self, parent_device: str) -> int | None:
+        parent = next((item for item in self.storage_layout if item.get("device") == parent_device), None)
+        if parent is None or parent.get("size_bytes") is None:
+            return None
+        capacity = int(parent["size_bytes"])
+        parent_kind = parent.get("kind", "")
+        counted_kinds = {"partition", "volume"} if parent_kind == "disk" else {"lvm", "lv", "volume"}
+        used = sum(
+            int(item.get("size_bytes") or 0)
+            for item in self.storage_layout
+            if item.get("parent") == parent_device and item.get("kind") in counted_kinds
+        )
+        return max(0, capacity - used)
 
     def create_menu_result(self, kind: str | None) -> None:
         if kind:
             selected = self.selected_item()
             parent = dict(selected[1]) if selected else None
+            if parent is not None:
+                parent_kind = parent.get("kind", "")
+                parent_device = parent.get("device", "") if parent_kind in {"disk", "vg"} else parent.get("parent", "")
+                size_limit = self.available_size_bytes(parent_device)
+                existing_limit = int(parent.get("size_bytes") or 0)
+            else:
+                size_limit = None
+                existing_limit = None
             self.app.push_screen(
-                CreateStorageDialog(kind),
+                CreateStorageDialog(kind, size_limit, existing_limit),
                 callback=lambda result: self.create_result(result, parent),
             )
 
