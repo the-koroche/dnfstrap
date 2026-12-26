@@ -619,8 +619,8 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, Any]]]):
 
     def create_result(
         self,
-        result: dict[str, str] | None,
-        selected_parent: dict[str, str] | None = None,
+        result: dict[str, Any] | None,
+        selected_parent: dict[str, Any] | None = None,
     ) -> None:
         if not result:
             return
