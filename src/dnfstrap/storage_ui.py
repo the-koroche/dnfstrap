@@ -69,7 +69,7 @@ def _format_size(value: Any) -> str:
     return f"{size:.1f} {units[unit_index]}"
 
 
-def scan_disk_layout(disk: str) -> list[dict[str, str]]:
+def scan_disk_layout(disk: str) -> list[dict[str, Any]]:
     """Read a disk and its descendants with lsblk; never modify block devices."""
     if not disk or not disk.startswith("/dev/"):
         raise ValueError("Select a valid target disk before opening the storage editor.")
@@ -376,7 +376,7 @@ class CreateStorageMenu(StorageExitMixin, ModalScreen[str | None]):
         self.dismiss(kinds.get(event.button.id))
 
 
-class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
+class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, Any]]]):
     """Edit a storage layout draft without touching real devices."""
 
     CSS = """
@@ -390,7 +390,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
     .storage-muted { color: $text-muted; }
     """
 
-    def __init__(self, layout: list[dict[str, str]] | None, disk: str):
+    def __init__(self, layout: list[dict[str, Any]] | None, disk: str):
         super().__init__()
         self.storage_layout = [dict(item) for item in (layout or [])]
         self.disk = disk or "(no target disk selected)"
@@ -507,7 +507,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
         index = event.node.data
         self.update_context_actions(index if isinstance(index, int) else None)
 
-    def selected_item(self) -> tuple[int, dict[str, str]] | None:
+    def selected_item(self) -> tuple[int, dict[str, Any]] | None:
         node = self.query_one("#storage-tree", Tree).cursor_node
         if node is None or not isinstance(node.data, int):
             return None
@@ -713,7 +713,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             number += 1
         return f"volume{number}"
 
-    def property_result(self, index: int, result: dict[str, str] | None) -> None:
+    def property_result(self, index: int, result: dict[str, Any] | None) -> None:
         if result and index < len(self.storage_layout):
             self.storage_layout[index].update(result)
             self.has_local_edits = True
