@@ -519,3 +519,10 @@ class DnfstrapApp(App[None]):
 def launch() -> None:
     """Start the interactive configuration wizard."""
     DnfstrapApp().run()
+
+
+def main() -> int:
+    """Backward-compatible entry point for previously installed console scripts."""
+    from .cli import main as cli_main
+
+    return cli_main()
