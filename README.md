@@ -42,6 +42,26 @@ Before opening the TUI, dnfstrap reads `/etc/os-release` and verifies that the h
 - Textual
 - PyYAML
 
+## Command-line interface
+
+Running `dnfstrap` without a subcommand opens the interactive wizard. The initial CLI includes:
+
+- `dnfstrap --help` — show general usage and available commands.
+- `dnfstrap check` — check the host OS and DNF installation without opening the TUI.
+- `dnfstrap config` — reserved configuration command (not implemented yet).
+- `dnfstrap install` — reserved installation command (not implemented yet).
+- `dnfstrap --version` — show the application version.
+
+Use `--debug` to enable DEBUG logs, including the full argument list of every external command invoked by dnfstrap. INFO and DEBUG messages go to stdout; WARNING and ERROR messages go to stderr. Add `--log-file PATH` to also save the complete log to a file.
+
+Examples:
+
+```bash
+dnfstrap --debug
+dnfstrap --debug --log-file ./dnfstrap.log
+dnfstrap check
+```
+
 ## Run from source
 
 ```bash
