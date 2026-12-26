@@ -7,6 +7,8 @@ import shlex
 import shutil
 import subprocess
 
+from .commands import run_command
+
 
 _SUPPORTED_IDS = {"fedora", "rhel", "centos", "rocky", "almalinux"}
 _SUPPORTED_FAMILIES = {"fedora", "rhel", "centos"}
@@ -54,7 +56,7 @@ def check_environment(
     os_release_path: Path = Path("/etc/os-release"),
     *,
     which=shutil.which,
-    run=subprocess.run,
+    run=run_command,
 ) -> EnvironmentReport:
     """Check for a Fedora/RHEL-family host and a working dnf executable.
 
