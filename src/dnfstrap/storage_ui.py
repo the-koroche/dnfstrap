@@ -351,6 +351,7 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
         tree.clear()
         tree.root.set_label(self.disk)
         tree.root.data = None
+        tree.root.allow_expand = False
         tree.root.expand()
 
         nodes: dict[str, Any] = {}
@@ -366,15 +367,13 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             )
             parent_path = item.get("parent") or ""
             parent_node = nodes.get(parent_path, tree.root)
-            node = parent_node.add(label, data=index)
+            node = parent_node.add(
+                label,
+                data=index,
+                expand=True,
+                allow_expand=False,
+            )
             nodes[item.get("device") or device] = node
-
-        for node in nodes.values():
-            node.allow_expand = bool(node.children)
-            if node.children:
-                node.expand()
-        if tree.root.children:
-            tree.root.expand()
         if self.storage_layout:
             tree.select_node(tree.root.children[0])
             self.update_context_actions(0)
