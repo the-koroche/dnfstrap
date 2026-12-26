@@ -5,8 +5,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .formatting import format_bytes
-
 _UNIT_FACTORS = {
     "B": 1,
     "KB": 1000,
@@ -50,7 +48,7 @@ def _parse_amount(value: str) -> tuple[int, str]:
     if amount <= 0:
         raise SizeExpressionError("Size is too small.")
     normalized_number = match.group("number").rstrip("0").rstrip(".") if "." in match.group("number") else match.group("number")
-    canonical_unit = "B" if unit == "B" else unit
+    canonical_unit = {"KIB": "KiB", "MIB": "MiB", "GIB": "GiB", "TIB": "TiB", "PIB": "PiB"}.get(unit, unit)
     return amount, f"{normalized_number}{canonical_unit}"
 
 
