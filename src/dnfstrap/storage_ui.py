@@ -284,6 +284,15 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]):
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "action":
+            size_input = self.query_one("#size", Input)
+            if event.value in {"preserve", "format"}:
+                if self.existing_limit_bytes:
+                    size_input.value = f"{self.existing_limit_bytes}B"
+                size_input.disabled = True
+            else:
+                size_input.disabled = False
+                if size_input.value.endswith("B") and size_input.value[:-1].isdigit():
+                    size_input.value = ""
             self.update_create_button()
 
     def current_size_limit(self) -> int | None:
@@ -339,7 +348,8 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]):
             except Exception:
                 pass
         if parsed_size is not None:
-            result["size_input"] = parsed_size.expression
+            if result.get("action", "create") == "create":
+                result["size_input"] = parsed_size.expression
             result["size_bytes"] = parsed_size.size_bytes
             result["size"] = format_bytes(parsed_size.size_bytes)
         self.dismiss(result)
