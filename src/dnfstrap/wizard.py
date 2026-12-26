@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 import json
 import subprocess
+import sys
 
 import yaml
 from textual.app import App, ComposeResult
@@ -13,6 +14,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Footer, Header, Input, Label, Select, Static, TextArea
 
+from .environment import check_environment
 from .storage_ui import StorageEditorScreen
 
 
@@ -518,4 +520,11 @@ class DnfstrapApp(App[None]):
 
 
 def main() -> None:
+    report = check_environment()
+    if not report.ok:
+        print("dnfstrap cannot start because the host environment is not supported:", file=sys.stderr)
+        for error in report.errors:
+            print(f"- {error}", file=sys.stderr)
+        raise SystemExit(1)
+
     DnfstrapApp().run()
