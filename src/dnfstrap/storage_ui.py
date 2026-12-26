@@ -78,7 +78,7 @@ def scan_disk_layout(disk: str) -> list[dict[str, str]]:
         "MOUNTPOINTS,PARTLABEL,PARTUUID,PARTTYPE,PARTFLAGS,PKNAME",
         disk,
     ]
-    completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=8)
+    completed = run_command(command, check=True, capture_output=True, text=True, timeout=8)
     try:
         payload = json.loads(completed.stdout)
     except json.JSONDecodeError as error:
