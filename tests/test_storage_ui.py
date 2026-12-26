@@ -40,6 +40,7 @@ def test_disk_layout_keeps_raw_byte_size(monkeypatch):
             "path": "/dev/sda",
             "type": "disk",
             "size": 1000,
+            "log-sec": 4096,
             "children": [{
                 "name": "sda1",
                 "path": "/dev/sda1",
@@ -60,5 +61,6 @@ def test_disk_layout_keeps_raw_byte_size(monkeypatch):
     layout = storage_ui.scan_disk_layout("/dev/sda")
 
     assert layout[0]["size_bytes"] == 1000
+    assert layout[0]["sector_size"] == 4096
     assert layout[1]["size_bytes"] == 400
     assert layout[1]["parent"] == "/dev/sda"
