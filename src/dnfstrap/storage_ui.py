@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+
+from .commands import run_command
 from typing import Any
 
 from textual.app import ComposeResult
@@ -21,7 +23,7 @@ def scan_physical_disks() -> list[tuple[str, str]]:
         "lsblk", "--json", "--bytes", "--paths", "--nodeps",
         "--output", "NAME,PATH,TYPE,SIZE,MODEL,TRAN,RM,RO",
     ]
-    completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=8)
+    completed = run_command(command, check=True, capture_output=True, text=True, timeout=8)
     try:
         payload = json.loads(completed.stdout)
     except json.JSONDecodeError as error:
@@ -76,7 +78,7 @@ def scan_disk_layout(disk: str) -> list[dict[str, str]]:
         "MOUNTPOINTS,PARTLABEL,PARTUUID,PARTTYPE,PARTFLAGS,PKNAME",
         disk,
     ]
-    completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=8)
+    completed = run_command(command, check=True, capture_output=True, text=True, timeout=8)
     try:
         payload = json.loads(completed.stdout)
     except json.JSONDecodeError as error:
