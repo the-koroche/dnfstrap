@@ -77,7 +77,7 @@ def scan_disk_layout(disk: str) -> list[dict[str, Any]]:
         "lsblk", "--json", "--bytes", "--paths", "--tree",
         "--output",
         "NAME,PATH,TYPE,SIZE,MODEL,TRAN,RM,RO,FSTYPE,FSVER,LABEL,UUID,"
-        "MOUNTPOINTS,PARTLABEL,PARTUUID,PARTTYPE,PARTFLAGS,PKNAME",
+        "MOUNTPOINTS,PARTLABEL,PARTUUID,PARTTYPE,PARTFLAGS,PKNAME,LOG-SEC",
         disk,
     ]
     completed = run_command(command, check=True, capture_output=True, text=True, timeout=8)
@@ -111,6 +111,7 @@ def scan_disk_layout(disk: str) -> list[dict[str, Any]]:
                 "name": str(node.get("partlabel") or node.get("label") or path),
                 "size": _format_size(node.get("size")),
                 "size_bytes": int(node.get("size") or 0),
+                "sector_size": int(node.get("log-sec") or 512),
                 "filesystem": str(node.get("fstype") or ""),
                 "fs_version": str(node.get("fsver") or ""),
                 "label": str(node.get("label") or ""),
@@ -159,13 +160,14 @@ class StoragePropertyDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]
     Input.invalid { border: tall $error; }
     """
 
-    def __init__(self, title: str, field: str, value: str, choices: list[tuple[str, str]] | None = None, size_limit_bytes: int | None = None):
+    def __init__(self, title: str, field: str, value: str, choices: list[tuple[str, str]] | None = None, size_limit_bytes: int | None = None, sector_size: int = 512):
         super().__init__()
         self.dialog_title = title
         self.field = field
         self.value = value
         self.choices = choices
         self.size_limit_bytes = size_limit_bytes
+        self.sector_size = sector_size
 
     def compose(self) -> ComposeResult:
         with Vertical(id="storage-property-card"):
@@ -197,7 +199,7 @@ class StoragePropertyDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]
         try:
             if self.size_limit_bytes is None or self.size_limit_bytes <= 0:
                 raise SizeExpressionError("Unable to determine the available size limit.")
-            parse_size_expression(widget.value, self.size_limit_bytes)
+            parse_size_expression(widget.value, self.size_limit_bytes, sector_size=self.sector_size)
         except SizeExpressionError as exc:
             widget.add_class("invalid")
             error.update(str(exc))
@@ -214,7 +216,7 @@ class StoragePropertyDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]
         if self.field == "size":
             if not self.validate_size():
                 return
-            parsed = parse_size_expression(widget.value, self.size_limit_bytes or 0)
+            parsed = parse_size_expression(widget.value, self.size_limit_bytes or 0, sector_size=self.sector_size)
             self.dismiss({"size_input": parsed.expression, "size_bytes": parsed.size_bytes, "size": format_bytes(parsed.size_bytes)})
             return
         value = widget.value if isinstance(widget, Select) else widget.value.strip()
@@ -233,11 +235,12 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]):
     Input.invalid { border: tall $error; }
     """
 
-    def __init__(self, kind: str, size_limit_bytes: int | None = None, existing_limit_bytes: int | None = None):
+    def __init__(self, kind: str, size_limit_bytes: int | None = None, existing_limit_bytes: int | None = None, sector_size: int = 512):
         super().__init__()
         self.kind = kind
         self.size_limit_bytes = size_limit_bytes
         self.existing_limit_bytes = existing_limit_bytes
+        self.sector_size = sector_size
 
     def compose(self) -> ComposeResult:
         with Vertical(id="create-storage-card"):
@@ -312,7 +315,7 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]):
         try:
             if limit is None or limit <= 0:
                 raise SizeExpressionError("Unable to determine the available size limit.")
-            parse_size_expression(widget.value, limit)
+            parse_size_expression(widget.value, limit, sector_size=self.sector_size)
         except SizeExpressionError as exc:
             widget.add_class("invalid")
             error.update(str(exc))
@@ -333,6 +336,7 @@ class CreateStorageDialog(StorageExitMixin, ModalScreen[dict[str, Any] | None]):
             parsed_size = parse_size_expression(
                 self.query_one("#size", Input).value,
                 self.current_size_limit() or 0,
+                sector_size=self.sector_size,
             )
         else:
             parsed_size = None
@@ -570,8 +574,12 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, Any]]]):
                 free_bytes = self.available_size_bytes(parent_device) or 0
                 size_limit = free_bytes + int(item.get("size_bytes") or 0)
                 current = str(item.get("size_bytes") or 0)
+                parent_record = next((candidate for candidate in self.storage_layout if candidate.get("device") == parent_device), item)
+                sector_size = int(parent_record.get("sector_size") or item.get("sector_size") or 512)
+            else:
+                sector_size = 512
             self.app.push_screen(
-                StoragePropertyDialog(title, field, current, choices, size_limit),
+                StoragePropertyDialog(title, field, current, choices, size_limit, sector_size),
                 callback=lambda result: self.property_result(index, result),
             )
 
@@ -598,11 +606,14 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, Any]]]):
                 parent_device = parent.get("device", "") if parent_kind in {"disk", "vg"} else parent.get("parent", "")
                 size_limit = self.available_size_bytes(parent_device)
                 existing_limit = int(parent.get("size_bytes") or 0)
+                parent_record = next((item for item in self.storage_layout if item.get("device") == parent_device), parent)
+                sector_size = int(parent_record.get("sector_size") or parent.get("sector_size") or 512)
             else:
                 size_limit = None
                 existing_limit = None
+                sector_size = 512
             self.app.push_screen(
-                CreateStorageDialog(kind, size_limit, existing_limit),
+                CreateStorageDialog(kind, size_limit, existing_limit, sector_size),
                 callback=lambda result: self.create_result(result, parent),
             )
 
