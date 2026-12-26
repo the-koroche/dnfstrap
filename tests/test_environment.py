@@ -99,3 +99,16 @@ def test_reports_unreadable_os_release_and_still_checks_dnf(tmp_path):
 
     assert not report.ok
     assert any("Unable to read" in error for error in report.errors)
+
+
+def test_rejects_empty_os_release_file(tmp_path):
+    path = write_os_release(tmp_path, "")
+
+    report = check_environment(
+        path,
+        which=lambda _: "/usr/bin/dnf",
+        run=successful_dnf,
+    )
+
+    assert not report.ok
+    assert any("Unsupported operating system" in error for error in report.errors)
