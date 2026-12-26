@@ -115,3 +115,31 @@ def test_export_omits_inactive_disk_options():
     assert config["encryption"]["enabled"] is False
     assert config["lvm"]["enabled"] is False
     assert config["swap"]["enabled"] is False
+
+
+
+def test_storage_layout_export_preserves_size_expression_not_resolved_bytes():
+    values = default_state()
+    values["install_target"] = "disk"
+    values["storage_layout"] = [
+        {
+            "kind": "volume",
+            "device": "/dev/sda3",
+            "parent": "/dev/sda",
+            "size_input": "remaining-60GiB",
+            "size_bytes": 100 * 1024**3,
+            "size": "100.0 GiB",
+        }
+    ]
+
+    layout = build_export(values)["storage"]["layout"]
+
+    assert layout == [
+        {
+            "kind": "volume",
+            "device": "/dev/sda3",
+            "parent": "/dev/sda",
+            "size_input": "remaining-60GiB",
+        }
+    ]
+    assert "size_bytes" not in str(layout)
