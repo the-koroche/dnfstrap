@@ -15,7 +15,9 @@ class _BelowWarning(logging.Filter):
 def configure_logging(*, debug: bool = False, log_file: str | None = None) -> None:
     """Configure concise console logs and an optional complete log file."""
     root = logging.getLogger()
-    root.handlers.clear()
+    for handler in root.handlers[:]:
+        root.removeHandler(handler)
+        handler.close()
     root.setLevel(logging.DEBUG if debug else logging.INFO)
 
     formatter = logging.Formatter("%(levelname)s: %(message)s")
