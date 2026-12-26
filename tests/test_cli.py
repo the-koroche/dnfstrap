@@ -22,8 +22,9 @@ def test_help_is_available_without_running_host_checks(monkeypatch, capsys):
         cli.main(["--help"])
 
     assert result.value.code == 0
-    assert "usage: dnfstrap" in capsys.readouterr().out
-    assert "check" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "usage: dnfstrap" in output
+    assert "check" in output
 
 
 def test_check_command_reports_current_system(monkeypatch, capsys):
