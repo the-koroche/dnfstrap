@@ -86,7 +86,7 @@ def scan_disk_layout(disk: str) -> list[dict[str, str]]:
     except json.JSONDecodeError as error:
         raise RuntimeError("lsblk returned invalid JSON") from error
 
-    devices: list[dict[str, str]] = []
+    devices: list[dict[str, Any]] = []
 
     def visit(node: dict[str, Any], parent: str = "") -> None:
         path = str(node.get("path") or "")
@@ -105,6 +105,7 @@ def scan_disk_layout(disk: str) -> list[dict[str, str]]:
         if path:
             entry = {
                 "kind": storage_kind,
+                "block_type": kind,
                 "device": path,
                 "parent": parent,
                 "name": str(node.get("partlabel") or node.get("label") or path),
@@ -570,11 +571,11 @@ class StorageEditorScreen(StorageExitMixin, ModalScreen[list[dict[str, str]]]):
             return None
         capacity = int(parent["size_bytes"])
         parent_kind = parent.get("kind", "")
-        counted_kinds = {"partition", "volume"} if parent_kind == "disk" else {"lvm", "lv", "volume"}
+        counted_kinds = {"partition", "volume", "luks"} if parent_kind == "disk" else {"lvm", "lv", "volume"}
         used = sum(
             int(item.get("size_bytes") or 0)
             for item in self.storage_layout
-            if item.get("parent") == parent_device and item.get("kind") in counted_kinds
+            if item.get("parent") == parent_device and (item.get("kind") in counted_kinds or (parent_kind == "disk" and item.get("block_type") == "part"))
         )
         return max(0, capacity - used)
 
